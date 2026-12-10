@@ -173,3 +173,45 @@ def test_eight_agents_share_one_global_debate_budget():
     with pytest.raises(RuntimeError, match="budget exhausted"):
         second.budget.consume()
     assert first.calls_made == second.calls_made == 1
+
+
+def test_validated_entrypoint_blocks_bad_market_data_before_any_model_call(monkeypatch):
+    import trading_engine.agents.llm_adapter as adapter
+    from trading_engine.market_data import Candle
+
+    def should_not_run(*args, **kwargs):
+        raise AssertionError("LLM must not be called when market data is invalid.")
+
+    monkeypatch.setattr(adapter, "run_model_debate", should_not_run)
+    with pytest.raises(RuntimeError, match="quality gate rejected"):
+        adapter.run_validated_model_debate(
+            {"symbol": "BTCUSDT"}, [],
+            expected_interval_ms=60_000, now_ms=100_000,
+            max_staleness_ms=120_000,
+        )
+
+
+def test_validated_entrypoint_passes_quality_report_to_council(monkeypatch):
+    import trading_engine.agents.llm_adapter as adapter
+    from trading_engine.market_data import Candle
+
+    series = [
+        Candle(i * 60_000, 100, 102, 99, 101, 5, (i + 1) * 60_000 - 1)
+        for i in range(30)
+    ]
+    captured = {}
+
+    def fake_run(snapshot, settings=None):
+        captured.update(snapshot)
+        return "debate-result"
+
+    monkeypatch.setattr(adapter, "run_model_debate", fake_run)
+    result = adapter.run_validated_model_debate(
+        {"symbol": "BTCUSDT", "timeframe": "1m"}, series,
+        expected_interval_ms=60_000, now_ms=30 * 60_000 + 10_000,
+        max_staleness_ms=20_000,
+    )
+    assert result == "debate-result"
+    assert captured["data_quality"]["valid"] is True
+    assert captured["data_quality"]["candle_count"] == 30
+    assert len(captured["candles"]) == 30
