@@ -41,6 +41,8 @@ rendement.
   non utilisés au moment du verdict.
 - `docs/open_source_audit.md` : audit initial des projets open source.
 - `docs/agent_debate_protocol.md` : protocole des huit agents.
+- `docs/free_model_matrix.md` : profil initial de huit modèles gratuits, routage
+  OpenRouter + Gemini, quotas et précautions de confidentialité.
 - `docs/historical_simulation.md` et `docs/decision_evaluation.md` :
   méthodologie de simulation et d'évaluation.
 
