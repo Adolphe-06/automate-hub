@@ -24,7 +24,8 @@ class ResearchCycleResult:
     candle_count: int
     latest_close_time: int
     action: str
-    approved: bool
+    debate_approved: bool
+    execution_enabled: bool
     data_quality: DataQualityReport
 
 
@@ -125,6 +126,8 @@ def run_research_cycle(
         candle_count=len(candles),
         latest_close_time=quality.latest_close_time or 0,
         action=transcript.verdict.action,
-        approved=transcript.verdict.approved,
+        debate_approved=transcript.verdict.approved,
+        # No execution path exists in this Demo research milestone.
+        execution_enabled=False,
         data_quality=quality,
     )
