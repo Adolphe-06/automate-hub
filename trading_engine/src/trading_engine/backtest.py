@@ -130,6 +130,12 @@ def run_backtest(candles: Sequence[Candle], config: BacktestConfig = BacktestCon
         cash = proceeds
         quantity = 0.0
         equity_curve[-1] = cash
+        # The final liquidation pays exit fees and slippage. Include that
+        # realized drop in drawdown rather than leaving the last mark-to-market
+        # value (which still held the unliquidated asset) as the final risk point.
+        peak = max(peak, cash)
+        if peak > 0:
+            max_drawdown = max(max_drawdown, (peak - cash) / peak)
 
     wins = sum(trade.quote_pnl > 0 for trade in trades)
     ending = cash
