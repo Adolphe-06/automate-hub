@@ -4,6 +4,7 @@ Defines agent contracts and debate sequence. It does not call an LLM, connect to
 an exchange, or place orders. A provider layer will supply independent analyses.
 """
 from dataclasses import dataclass
+from math import isfinite
 from typing import Literal
 
 Action = Literal["BUY", "CLOSE", "WAIT"]
@@ -24,9 +25,11 @@ class Proposal:
     invalidation: str
 
     def __post_init__(self) -> None:
-        if not 0.0 <= self.confidence <= 1.0:
-            raise ValueError("confidence must be between 0 and 1")
-        if not self.thesis.strip() or not self.invalidation.strip():
+        if self.agent not in AGENT_ROLES or self.action not in ("BUY", "CLOSE", "WAIT"):
+            raise ValueError("proposal must use a known agent and valid action")
+        if isinstance(self.confidence, bool) or not isinstance(self.confidence, (int, float)) or not isfinite(self.confidence) or not 0.0 <= self.confidence <= 1.0:
+            raise ValueError("confidence must be a finite number between 0 and 1")
+        if not isinstance(self.thesis, str) or not self.thesis.strip() or not isinstance(self.invalidation, str) or not self.invalidation.strip():
             raise ValueError("thesis and invalidation must be explicit")
 
 @dataclass(frozen=True)
@@ -39,9 +42,13 @@ class Critique:
     requires_revision: bool = True
 
     def __post_init__(self) -> None:
+        if self.critic not in AGENT_ROLES or self.target not in AGENT_ROLES:
+            raise ValueError("critique must identify known council roles")
         if self.critic == self.target:
             raise ValueError("An agent cannot be its own adversarial reviewer.")
-        if not self.objection.strip():
+        if self.severity not in ("low", "medium", "high", "critical"):
+            raise ValueError("critique severity is invalid")
+        if not isinstance(self.objection, str) or not self.objection.strip():
             raise ValueError("A critique must contain a concrete objection.")
 
 @dataclass(frozen=True)
@@ -53,12 +60,26 @@ class Revision:
     response_to_critique: str
     unresolved_objections: tuple[str, ...] = ()
 
+    def __post_init__(self) -> None:
+        if self.agent not in AGENT_ROLES or self.original_action not in ("BUY", "CLOSE", "WAIT") or self.revised_action not in ("BUY", "CLOSE", "WAIT"):
+            raise ValueError("revision must use a known agent and valid actions")
+        if isinstance(self.confidence, bool) or not isinstance(self.confidence, (int, float)) or not isfinite(self.confidence) or not 0.0 <= self.confidence <= 1.0:
+            raise ValueError("revision confidence must be a finite number between 0 and 1")
+        if not isinstance(self.response_to_critique, str) or not self.response_to_critique.strip():
+            raise ValueError("revision response must be explicit")
+
 @dataclass(frozen=True)
 class TribunalVote:
     judge: str
     action: Action
     rationale: str
     unresolved_critical_risks: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.judge, str) or not self.judge.strip() or self.action not in ("BUY", "CLOSE", "WAIT"):
+            raise ValueError("tribunal vote must have a named judge and valid action")
+        if not isinstance(self.rationale, str) or not self.rationale.strip():
+            raise ValueError("tribunal vote rationale must be explicit")
 
 @dataclass(frozen=True)
 class DebateVerdict:
