@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from trading_engine.agents.llm_adapter import ModelSettings, build_model_council
 from trading_engine.agents.orchestrator import DebateTranscript, run_debate
 from trading_engine.audit_store import DebateAuditStore
+from trading_engine.indicators import build_market_features
 from trading_engine.exchange.binance_spot import BinanceSpotDemoClient
 from trading_engine.market_quality import DataQualityReport, validate_candle_series
 
@@ -88,6 +89,7 @@ def run_research_cycle(
             "symbol": symbol.upper(),
             "interval": interval,
             "candles": serialized_candles,
+            "indicators": build_market_features(candles, now_ms=now_ms),
             "data_quality": {
                 "valid": quality.valid,
                 "candle_count": quality.candle_count,
