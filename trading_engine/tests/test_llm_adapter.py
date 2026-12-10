@@ -385,3 +385,49 @@ def test_mixed_openrouter_and_gemini_free_profile(monkeypatch):
     assert chief.client.settings.api_key == "gemini-test-key"
     assert chief.model == "gemini-3.8-flash"
     assert all(agent.client.budget is agents[0].client.budget for agent in agents)
+
+
+
+def test_provider_smoke_check_calls_each_configured_agent_once(monkeypatch):
+    from types import SimpleNamespace
+    import trading_engine.agents.llm_adapter as adapter
+
+    calls = []
+    agents = []
+    for index in range(8):
+        role = AGENT_ROLES[index]
+        model = f"provider/model-{index}"
+
+        class FakeClient:
+            settings = SimpleNamespace(base_url=f"https://provider-{index}.example/v1")
+
+            def complete(self, *, model, system, user):
+                calls.append((role, model, system, user))
+                return {"ok": True}
+
+        agents.append(SimpleNamespace(role=role, model=model, client=FakeClient()))
+
+    monkeypatch.setattr(adapter, "build_model_council", lambda: tuple(agents))
+    result = adapter.verify_model_council()
+    assert len(calls) == 8
+    assert len(result) == 8
+    assert all(item["ok"] is True for item in result)
+    assert result[0]["provider"] == "provider-0.example"
+
+
+def test_provider_smoke_check_fails_closed_on_wrong_json(monkeypatch):
+    from types import SimpleNamespace
+    import trading_engine.agents.llm_adapter as adapter
+
+    class FakeClient:
+        settings = SimpleNamespace(base_url="https://provider.example/v1")
+
+        def complete(self, **kwargs):
+            return {"ok": "true"}
+
+    agent = SimpleNamespace(
+        role="Market Analyst", model="provider/model", client=FakeClient()
+    )
+    monkeypatch.setattr(adapter, "build_model_council", lambda: (agent,))
+    with pytest.raises(RuntimeError, match="connectivity test failed"):
+        adapter.verify_model_council()
