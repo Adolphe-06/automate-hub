@@ -6,6 +6,7 @@ identity checks, risk veto and auditable transcript.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Mapping, Protocol, Sequence
 
@@ -66,6 +67,11 @@ class DebateTranscript:
     verdict: DebateVerdict
 
 
+def _snapshot_copy(snapshot: Mapping[str, object]) -> Mapping[str, object]:
+    """Give each agent an isolated copy so nested mutations cannot leak."""
+    return deepcopy(dict(snapshot))
+
+
 def run_debate(
     *,
     agents: Sequence[DebateAgent],
@@ -90,7 +96,7 @@ def run_debate(
     ordered = [by_role[role] for role in AGENT_ROLES]
 
     # Each specialist forms an initial view before seeing anyone else's proposal.
-    proposals = tuple(agent.propose(market_snapshot) for agent in ordered)
+    proposals = tuple(agent.propose(_snapshot_copy(market_snapshot)) for agent in ordered)
     for agent, proposal in zip(ordered, proposals, strict=True):
         if proposal.agent != agent.role:
             raise ValueError(f"{agent.role} returned a proposal under another identity")
@@ -98,7 +104,7 @@ def run_debate(
     # Cross-examination: each agent can challenge claims from other specialists.
     critiques: list[Critique] = []
     for agent in ordered:
-        for critique in agent.critique(market_snapshot, proposals):
+        for critique in agent.critique(_snapshot_copy(market_snapshot), proposals):
             if critique.critic != agent.role:
                 raise ValueError(f"{agent.role} returned a critique under another identity")
             if critique.target not in by_role:
@@ -109,7 +115,7 @@ def run_debate(
     revisions: list[Revision] = []
     for agent, proposal in zip(ordered, proposals, strict=True):
         relevant = tuple(c for c in critiques if c.target == agent.role)
-        revision = agent.revise(market_snapshot, proposal, relevant)
+        revision = agent.revise(_snapshot_copy(market_snapshot), proposal, relevant)
         if revision.agent != agent.role or revision.original_action != proposal.action:
             raise ValueError(f"{agent.role} returned an inconsistent revision")
         if not 0.0 <= revision.confidence <= 1.0:
@@ -124,7 +130,7 @@ def run_debate(
     # The tribunal is a separate panel. Duplicate identities are rejected again
     # by resolve_debate, so a malformed panel cannot manufacture a majority.
     votes = tuple(
-        by_role[role].vote(market_snapshot, proposals, critique_tuple, revision_tuple)
+        by_role[role].vote(_snapshot_copy(market_snapshot), proposals, critique_tuple, revision_tuple)
         for role in TRIBUNAL_ROLES
     )
     for role, vote in zip(TRIBUNAL_ROLES, votes, strict=True):
@@ -133,7 +139,7 @@ def run_debate(
 
     # Risk Guardian has an unconditional veto and cannot be overruled by votes.
     veto = by_role["Risk Guardian"].risk_veto(
-        market_snapshot, proposals, critique_tuple, revision_tuple
+        _snapshot_copy(market_snapshot), proposals, critique_tuple, revision_tuple
     )
     verdict = resolve_debate(
         proposals=list(proposals),
