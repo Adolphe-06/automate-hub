@@ -254,3 +254,28 @@ def test_agent_rejects_empty_or_non_string_required_text(monkeypatch):
     )
     with pytest.raises(ValueError, match="thesis"):
         agent.propose({"symbol": "BTCUSDT"})
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "https://user:password@provider.example/v1",
+        "https://provider.example/v1?token=unsafe",
+        "https://provider.example/v1#fragment",
+        "https:///missing-host/v1",
+        "https://provider.example/v1/",
+    ],
+)
+def test_provider_base_url_rejects_unsafe_or_ambiguous_urls(base_url):
+    with pytest.raises(ValueError, match="base URL"):
+        ModelSettings(
+            api_key="test-secret", base_url=base_url,
+            default_model="test/free-model",
+        )
+
+
+def test_provider_settings_require_nonempty_key_and_model():
+    with pytest.raises(ValueError, match="API key and model"):
+        ModelSettings(api_key=" ", base_url="https://provider.example/v1", default_model="m")
+    with pytest.raises(ValueError, match="API key and model"):
+        ModelSettings(api_key="key", base_url="https://provider.example/v1", default_model=" ")
