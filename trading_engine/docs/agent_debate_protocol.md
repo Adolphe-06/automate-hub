@@ -56,7 +56,7 @@ Configuration:
 - `AGENT_MODEL_MARKET_ANALYST`, `AGENT_MODEL_BULLISH_ANALYST`, etc.: optional
   per-role model overrides. The shared default is allowed for low-cost smoke tests,
   but it is not eight independent models.
-- `LLM_TIMEOUT_SECONDS` and `LLM_MAX_TOKENS`: bounded request settings.
+- `LLM_TIMEOUT_SECONDS`, `LLM_MAX_TOKENS` and `LLM_MAX_CALLS_PER_DEBATE`: bounded request settings. The client counts failed attempts and refuses to send request 30 by default.
 
 A full council currently makes up to 29 model calls per debate (8 proposals,
 8 critique rounds, 8 revisions, 4 tribunal votes and 1 Risk Guardian veto).
