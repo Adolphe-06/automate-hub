@@ -13,3 +13,65 @@ def test_account_read_requires_credentials():
 def test_client_has_demo_endpoint_by_default():
     client = BinanceSpotDemoClient(Settings())
     assert client._url("/api/v3/ping") == "https://demo-api.binance.com/api/v3/ping"
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self.payload
+
+
+class FakeSession:
+    def __init__(self, responder):
+        self.responder = responder
+        self.headers = {}
+        self.calls = []
+
+    def get(self, url, params=None, timeout=None):
+        self.calls.append({"url": url, "params": params, "timeout": timeout})
+        return FakeResponse(self.responder(params or {}))
+
+
+def kline_row(open_time, close_time, price="100"):
+    return [open_time, price, "101", "99", price, "5", close_time]
+
+
+def test_klines_passes_bounded_millisecond_timestamps():
+    client = BinanceSpotDemoClient(Settings())
+    client.session = FakeSession(lambda params: [kline_row(1000, 1999)])
+    result = client.klines("btcusdt", "1m", 10, start_time=1000, end_time=5000)
+    assert len(result) == 1
+    assert client.session.calls[0]["params"] == {
+        "symbol": "BTCUSDT", "interval": "1m", "limit": 10,
+        "startTime": 1000, "endTime": 5000,
+    }
+
+
+def test_historical_klines_paginates_without_duplicate_candles():
+    def respond(params):
+        if params["startTime"] == 100:
+            return [kline_row(100, 199), kline_row(200, 299)]
+        return [kline_row(300, 399)]
+
+    client = BinanceSpotDemoClient(Settings())
+    client.session = FakeSession(respond)
+    result = client.historical_klines(
+        "ETHUSDT", "1m", 100, 500, max_candles=10, page_limit=2
+    )
+    assert [candle.open_time for candle in result] == [100, 200, 300]
+    assert [call["params"]["startTime"] for call in client.session.calls] == [100, 300]
+
+
+def test_historical_klines_rejects_unbounded_or_invalid_ranges():
+    client = BinanceSpotDemoClient(Settings())
+    with pytest.raises(ValueError, match="range"):
+        client.historical_klines("BTCUSDT", "1m", 200, 100)
+    with pytest.raises(ValueError, match="max_candles"):
+        client.historical_klines("BTCUSDT", "1m", 100, 200, max_candles=100_000)
+    with pytest.raises(ValueError, match="interval"):
+        client.klines("BTCUSDT", "not-an-interval")
