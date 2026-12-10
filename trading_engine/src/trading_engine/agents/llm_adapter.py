@@ -49,8 +49,21 @@ class ModelSettings:
         local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
         if parsed.scheme != "https" and not local_http:
             raise ValueError("Provider URL must use HTTPS (HTTP is allowed only for localhost).")
-        if not parsed.netloc or not parsed.path == parsed.path.rstrip("/"):
+        try:
+            parsed.port
+        except ValueError:
+            raise ValueError("Provider base URL is invalid.") from None
+        if (
+            not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or parsed.path.endswith("/")
+        ):
             raise ValueError("Provider base URL is invalid.")
+        if not self.api_key.strip() or not self.default_model.strip():
+            raise ValueError("Provider API key and model ID must be configured.")
         if self.timeout_seconds <= 0 or self.max_tokens <= 0 or self.max_calls_per_debate <= 0:
             raise ValueError("Timeout, token limit and call budget must be positive.")
 
