@@ -71,8 +71,17 @@ class ModelSettings:
             max_calls_per_debate=int(os.getenv("LLM_MAX_CALLS_PER_DEBATE", "29")),
         )
 
-    def model_for(self, role: str) -> str:
-        return os.getenv(f"AGENT_MODEL_{_slug(role)}", self.default_model).strip()
+    def for_role(self, role: str) -> "ModelSettings":
+        """Resolve role-specific provider credentials, endpoint and model safely."""
+        suffix = _slug(role)
+        return ModelSettings(
+            api_key=os.getenv(f"AGENT_API_KEY_{suffix}", self.api_key).strip(),
+            base_url=os.getenv(f"AGENT_BASE_URL_{suffix}", self.base_url).strip().rstrip("/"),
+            default_model=os.getenv(f"AGENT_MODEL_{suffix}", self.default_model).strip(),
+            timeout_seconds=self.timeout_seconds,
+            max_tokens=self.max_tokens,
+            max_calls_per_debate=self.max_calls_per_debate,
+        )
 
 
 class OpenAICompatibleClient:
@@ -261,16 +270,15 @@ class ModelDebateAgent:
 def build_model_council(settings: ModelSettings | None = None) -> tuple[ModelDebateAgent, ...]:
     """Build eight role agents; role-specific model IDs can diversify the council."""
     configured = settings or ModelSettings.from_env()
-    client = OpenAICompatibleClient(configured)
-    agents = tuple(
-        ModelDebateAgent(role=role, client=client, model=configured.model_for(role))
-        for role in AGENT_ROLES
-    )
-    if len({agent.model for agent in agents}) == 1:
-        # Deliberately allowed for budget-conscious first tests; never describe this
-        # as eight independent foundation models.
-        pass
-    return agents
+    agents = []
+    for role in AGENT_ROLES:
+        role_settings = configured.for_role(role)
+        agents.append(ModelDebateAgent(
+            role=role,
+            client=OpenAICompatibleClient(role_settings),
+            model=role_settings.default_model,
+        ))
+    return tuple(agents)
 
 
 def run_model_debate(
