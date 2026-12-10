@@ -1,8 +1,5 @@
-from decimal import Decimal
-
 from trading_engine.exchange.sync_trade_history import sync_known_symbol_trade_history
 from trading_engine.exchange.trade_history_store import SpotTradeHistoryStore
-from trading_engine.trade_ledger import SpotTradeFill
 
 
 def record(symbol, trade_id):
