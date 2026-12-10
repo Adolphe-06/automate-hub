@@ -12,11 +12,13 @@ from urllib.parse import urlencode
 
 import requests
 
-from trading_engine.config import Settings
+from trading_engine.config import DEMO_BASE_URL, Settings
 
 
 class BinanceSpotDemoClient:
     def __init__(self, settings: Settings, timeout: float = 10.0):
+        if settings.base_url != DEMO_BASE_URL:
+            raise ValueError("This client is restricted to Binance Spot Demo.")
         if timeout <= 0:
             raise ValueError("timeout must be positive.")
         self.settings = settings
