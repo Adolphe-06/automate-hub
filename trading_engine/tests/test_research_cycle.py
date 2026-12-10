@@ -93,7 +93,8 @@ def test_research_cycle_validates_then_runs_and_audits_eight_roles(tmp_path, mon
     assert result.symbol == "BTCUSDT"
     assert result.candle_count == 32
     assert result.action == "WAIT"
-    assert result.approved is False
+    assert result.debate_approved is False
+    assert result.execution_enabled is False
     saved = store.get_run(result.audit_run_id)
     assert saved is not None
     assert saved["market_snapshot"]["data_quality"]["valid"] is True
