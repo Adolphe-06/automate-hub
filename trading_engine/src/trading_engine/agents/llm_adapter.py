@@ -84,20 +84,37 @@ class ModelSettings:
         )
 
 
+class CallBudget:
+    """One shared request-attempt budget for the entire eight-agent debate."""
+
+    def __init__(self, maximum: int):
+        if maximum <= 0:
+            raise ValueError("Call budget must be positive.")
+        self.maximum = maximum
+        self.calls_made = 0
+
+    def consume(self) -> None:
+        if self.calls_made >= self.maximum:
+            raise RuntimeError("Model call budget exhausted; debate stopped without a verdict.")
+        # Failed requests count too: a provider may charge or quota the attempt.
+        self.calls_made += 1
+
+
 class OpenAICompatibleClient:
     """Minimal chat-completions client shared by compatible providers."""
 
-    def __init__(self, settings: ModelSettings):
+    def __init__(self, settings: ModelSettings, budget: CallBudget | None = None):
         self.settings = settings
-        self.calls_made = 0
+        self.budget = budget or CallBudget(settings.max_calls_per_debate)
+
+    @property
+    def calls_made(self) -> int:
+        return self.budget.calls_made
 
     def complete(self, *, model: str, system: str, user: str) -> Mapping[str, object]:
         if not model:
             raise ValueError("A model ID is required.")
-        if self.calls_made >= self.settings.max_calls_per_debate:
-            raise RuntimeError("Model call budget exhausted; debate stopped without a verdict.")
-        # Count attempts, including failed requests: providers may bill or quota them.
-        self.calls_made += 1
+        self.budget.consume()
         url = f"{self.settings.base_url}/chat/completions"
         headers = {
             "Authorization": f"Bearer {self.settings.api_key}",
@@ -271,11 +288,14 @@ def build_model_council(settings: ModelSettings | None = None) -> tuple[ModelDeb
     """Build eight role agents; role-specific model IDs can diversify the council."""
     configured = settings or ModelSettings.from_env()
     agents = []
+    # One shared budget is essential: eight separate clients must not multiply
+    # the allowed per-debate calls by eight.
+    budget = CallBudget(configured.max_calls_per_debate)
     for role in AGENT_ROLES:
         role_settings = configured.for_role(role)
         agents.append(ModelDebateAgent(
             role=role,
-            client=OpenAICompatibleClient(role_settings),
+            client=OpenAICompatibleClient(role_settings, budget=budget),
             model=role_settings.default_model,
         ))
     return tuple(agents)
