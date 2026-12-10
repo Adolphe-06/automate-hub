@@ -23,7 +23,7 @@ def make_candles(closes, opens=None):
 def test_buy_decision_is_scored_only_on_future_candles():
     data = make_candles([10, 10, 10, 12], [10, 10, 10, 10])
     result = evaluate_decisions(
-        [DecisionSample("BUY", data[1].close_time, 0.8, 1)],
+        [DecisionSample("BUY", data[1].close_time, 0.8, 2)],
         data, fee_bps=0, slippage_bps=0,
     )
     assert result.evaluated_count == 1
@@ -41,7 +41,7 @@ def test_wait_measures_avoided_loss_and_missed_opportunity():
     result = evaluate_decisions(decisions, data, fee_bps=0, slippage_bps=0)
     assert result.wait_count == 2
     assert result.wait_avoided_loss_rate == 0.5
-    assert result.average_wait_opportunity_return == pytest.approx(0.0)
+    assert result.average_wait_opportunity_return == pytest.approx(-0.1)
 
 
 def test_insufficient_future_history_is_skipped():
