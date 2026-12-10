@@ -5,6 +5,7 @@ import pytest
 
 from trading_engine.account_valuation import AccountValuation
 from trading_engine.daily_pnl import ExternalFlow, calculate_daily_pnl
+from trading_engine.ledger import LedgerReconciliation, REQUIRED_LEDGER_SOURCES
 
 
 DAY = date(2026, 12, 10)
@@ -16,6 +17,19 @@ def valuation(value: str, *, complete: bool = True, quote: str = "USDT") -> Acco
     return AccountValuation(complete, quote, Decimal(value) if complete else None, (), "test")
 
 
+def coverage(**overrides) -> LedgerReconciliation:
+    args = dict(
+        start_time_ms=START,
+        end_time_ms=END,
+        source_complete={name: True for name in REQUIRED_LEDGER_SOURCES},
+        pagination_complete=True,
+        all_symbols_covered=True,
+        unclassified_activity_count=0,
+    )
+    args.update(overrides)
+    return LedgerReconciliation(**args)
+
+
 def calculate(**overrides):
     args = dict(
         utc_day=DAY,
@@ -24,7 +38,7 @@ def calculate(**overrides):
         starting_valuation=valuation("1000"),
         ending_valuation=valuation("1110"),
         external_flows=(),
-        external_flow_history_complete=True,
+        ledger_reconciliation=coverage(),
     )
     args.update(overrides)
     return calculate_daily_pnl(**args)
@@ -50,8 +64,36 @@ def test_withdrawal_is_added_back_to_equity_change():
     assert result.complete and result.pnl_quote == Decimal("110")
 
 
-def test_incomplete_external_flow_history_makes_pnl_unavailable():
-    result = calculate(external_flow_history_complete=False)
+def test_missing_ledger_evidence_makes_pnl_unavailable():
+    result = calculate(ledger_reconciliation=None)
+    assert not result.complete and result.pnl_quote is None
+
+
+def test_incomplete_source_coverage_makes_pnl_unavailable():
+    statuses = {name: True for name in REQUIRED_LEDGER_SOURCES}
+    statuses["spot_withdrawals"] = False
+    result = calculate(ledger_reconciliation=coverage(source_complete=statuses))
+    assert not result.complete and result.pnl_quote is None
+    assert "spot_withdrawals" in result.reason
+
+
+def test_incomplete_pagination_makes_pnl_unavailable():
+    result = calculate(ledger_reconciliation=coverage(pagination_complete=False))
+    assert not result.complete and result.pnl_quote is None
+
+
+def test_incomplete_symbol_coverage_makes_pnl_unavailable():
+    result = calculate(ledger_reconciliation=coverage(all_symbols_covered=False))
+    assert not result.complete and result.pnl_quote is None
+
+
+def test_unclassified_activity_makes_pnl_unavailable():
+    result = calculate(ledger_reconciliation=coverage(unclassified_activity_count=1))
+    assert not result.complete and result.pnl_quote is None
+
+
+def test_ledger_interval_must_match_valuation_interval():
+    result = calculate(ledger_reconciliation=coverage(end_time_ms=END - 1))
     assert not result.complete and result.pnl_quote is None
 
 
@@ -97,3 +139,15 @@ def test_zero_starting_equity_has_no_percentage_return():
     result = calculate(starting_valuation=valuation("0"), ending_valuation=valuation("10"))
     assert result.complete and result.pnl_quote == Decimal("10")
     assert result.return_fraction is None
+
+
+def test_ledger_rejects_invalid_status_values():
+    statuses = {name: True for name in REQUIRED_LEDGER_SOURCES}
+    statuses["spot_deposits"] = "yes"
+    with pytest.raises(ValueError, match="boolean"):
+        coverage(source_complete=statuses)
+
+
+def test_ledger_rejects_negative_unclassified_count():
+    with pytest.raises(ValueError, match="non-negative"):
+        coverage(unclassified_activity_count=-1)
