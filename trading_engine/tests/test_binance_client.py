@@ -198,3 +198,47 @@ def test_historical_my_trades_rejects_duplicate_or_wrong_symbol_records():
     ])
     with pytest.raises(RuntimeError, match="different symbol"):
         client.historical_my_trades_read_only("BTCUSDT", from_id=5, page_limit=2)
+
+
+def test_exchange_info_all_reads_and_validates_spot_metadata():
+    payload = {"symbols": [{"symbol": "BTCUSDT", "baseAsset": "BTC", "quoteAsset": "USDT", "status": "TRADING"}]}
+    client = BinanceSpotDemoClient(Settings())
+    client.session = FakeSession(lambda params: payload)
+    assert client.exchange_info_all() == payload
+    assert client.session.calls[0]["url"].endswith("/api/v3/exchangeInfo")
+
+
+def test_exchange_info_all_rejects_malformed_metadata():
+    client = BinanceSpotDemoClient(Settings())
+    client.session = FakeSession(lambda params: {"unexpected": []})
+    with pytest.raises(RuntimeError, match="invalid exchange metadata"):
+        client.exchange_info_all()
+
+
+def test_discover_current_asset_symbols_combines_demo_account_and_exchange_info():
+    payloads = [
+        {"balances": [
+            {"asset": "BTC", "free": "0.01", "locked": "0"},
+            {"asset": "ETH", "free": "0", "locked": "2"},
+            {"asset": "USDT", "free": "10", "locked": "0"},
+        ]},
+        {"symbols": [
+            {"symbol": "BTCUSDT", "baseAsset": "BTC", "quoteAsset": "USDT", "status": "TRADING"},
+            {"symbol": "ETHUSDT", "baseAsset": "ETH", "quoteAsset": "USDT", "status": "BREAK"},
+        ]},
+    ]
+    index = {"value": 0}
+
+    def respond(params):
+        payload = payloads[index["value"]]
+        index["value"] += 1
+        return payload
+
+    client = signed_client([])
+    client.session = FakeSession(respond)
+    result = client.discover_current_asset_symbols()
+    assert result.symbols == ("BTCUSDT",)
+    assert result.unpriced_assets == ("ETH",)
+    assert result.historical_symbol_coverage_complete is False
+    assert client.session.calls[0]["url"].endswith("/api/v3/account")
+    assert client.session.calls[1]["url"].endswith("/api/v3/exchangeInfo")
