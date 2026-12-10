@@ -16,8 +16,23 @@ or a claim of profitability.
 ## Metrics
 
 The result reports ending quote balance, total return, maximum observed
-mark-to-market drawdown, win rate, trade count, trades, and an equity curve.
+drawdown using interim mark-to-market values and final realized liquidation costs, win rate, trade count, trades, and an equity curve.
 These are simulation outputs, not forecasts. A single strategy and a short
 history are not evidence of an edge. Before considering any live use, the
 engine needs out-of-sample evaluation, multiple market regimes, realistic
 exchange filters, and sensitivity tests for fees/slippage.
+
+
+## Historical candle retrieval
+
+The Binance Spot Demo REST client exposes `klines` for a single bounded page
+and `historical_klines` for paginated history. Both use the public
+`GET /api/v3/klines` endpoint and do not require API credentials.
+
+- Timestamps are Unix milliseconds.
+- The caller must provide a start and end time for historical pagination.
+- The page size is capped at 1,000 and the total download has a hard cap.
+- Pagination advances from the previous candle close time plus one millisecond,
+  avoiding repeated candles between pages.
+- Retrieved candles must still pass the independent market-data quality gate
+  before they are used for a model debate.
