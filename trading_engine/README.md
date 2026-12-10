@@ -21,32 +21,26 @@ rendement.
 
 - `config.py` : configuration et verrouillage Demo.
 - `exchange/binance_spot.py` : lectures publiques, lecture signée des soldes Spot Demo, historique des transactions par paire et pagination bornée par identifiants de transaction. La pagination exige un identifiant de départ connu, refuse les doublons/retours désordonnés et échoue si le plafond est dépassé. Elle ne découvre pas le premier identifiant historique et ne prouve pas la couverture de toutes les paires du compte. Les lectures privées n'exposent pas les clés/signatures dans les erreurs.
-- `market_data.py` et `market_quality.py` : parsing strict et contrôle de
-  fraîcheur, ordre chronologique, doublons et trous de données.
-- `indicators.py` : calcul local et reproductible des EMA, RSI, ATR, volumes
-  relatifs et rendements à partir de chandeliers clôturés.
-- `agents/debate.py` et `agents/orchestrator.py` : protocole de débat
-  contradictoire à huit rôles, révisions, votes, veto du Risk Guardian et verdict
-  auditable.
-- `agents/llm_adapter.py` : adaptateur compatible OpenAI, routage par rôle,
-  budget partagé et validation JSON. Aucun fournisseur n'est appelé tant que
-  les clés et modèles ne sont pas configurés.
+- `market_data.py` et `market_quality.py` : parsing strict et contrôle de fraîcheur, ordre chronologique, doublons et trous de données.
+- `indicators.py` : calcul local et reproductible des EMA, RSI, ATR, volumes relatifs et rendements à partir de chandeliers clôturés.
+- `agents/debate.py` et `agents/orchestrator.py` : protocole de débat contradictoire à huit rôles, révisions, votes, veto du Risk Guardian et verdict auditable.
+- `agents/llm_adapter.py` : adaptateur compatible OpenAI, routage par rôle, budget partagé et validation JSON. Aucun fournisseur n'est appelé tant que les clés et modèles ne sont pas configurés.
 - `audit_store.py` : journal SQLite local des propositions, critiques, révisions, votes, veto et verdicts, avec masquage des champs sensibles.
 - `research_cycle.py` : récupération historique bornée, contrôle qualité, débat complet à huit rôles et archivage du verdict.
 - `forward_evaluation.py` : évaluation différée d'un verdict quand les chandeliers futurs sont disponibles, sans fuite de données.
 - `risk.py` : contrôles déterministes de taille de position et de perte.
-- `trade_ledger.py` : normalisation stricte des transactions Spot en Decimal, avec conservation de la devise de commission ; aucune conversion implicite des frais n'est effectuée.\n- `exchange/trade_import.py` : import borné par paire depuis des identifiants de départ connus, suivi des échecs et couverture explicitement incomplète au niveau du compte.\n- `exchange/trade_history_store.py` : persistance SQLite des transactions et checkpoints par paire, écriture atomique, reprise et détection des conflits.
+- `trade_ledger.py` : normalisation stricte des transactions Spot en Decimal, avec conservation de la devise de commission ; aucune conversion implicite des frais n'est effectuée.
+- `exchange/trade_import.py` : import borné par paire depuis des identifiants de départ connus, suivi des échecs et couverture explicitement incomplète au niveau du compte.
+- `exchange/trade_history_store.py` : persistance SQLite des transactions et checkpoints par paire, écriture atomique, reprise et détection des conflits.
+- `exchange/sync_trade_history.py` : synchronisation incrémentale depuis les checkpoints enregistrés ; chaque paire avance uniquement après import et persistance réussis.
 - `symbol_discovery.py` : découverte des paires Spot/USDT actives pour les actifs actuellement détenus ; ne prétend pas retrouver les paires historiques déjà entièrement vendues.
 - `account_valuation.py` : valorisation conservatrice des soldes libres et verrouillés en USDT ; tout actif sans prix vérifié rend le total indisponible.
 - `backtest.py` : simulation historique long-only avec frais et glissement.
-- `decision_evaluation.py` : mesure des décisions sur des chandeliers futurs
-  non utilisés au moment du verdict.
+- `decision_evaluation.py` : mesure des décisions sur des chandeliers futurs non utilisés au moment du verdict.
 - `docs/open_source_audit.md` : audit initial des projets open source.
 - `docs/agent_debate_protocol.md` : protocole des huit agents.
-- `docs/free_model_matrix.md` : profil initial de huit modèles gratuits, routage
-  OpenRouter + Gemini, quotas et précautions de confidentialité.
-- `docs/historical_simulation.md` et `docs/decision_evaluation.md` :
-  méthodologie de simulation et d'évaluation.
+- `docs/free_model_matrix.md` : profil initial de huit modèles gratuits, routage OpenRouter + Gemini, quotas et précautions de confidentialité.
+- `docs/historical_simulation.md` et `docs/decision_evaluation.md` : méthodologie de simulation et d'évaluation.
 
 ## Les huit rôles du tribunal
 
@@ -97,11 +91,17 @@ clé de fournisseur IA. Les appels IA réels ne sont pas encore configurés.
 
 ## Cycle de recherche actuellement implémenté
 
-Le point d'entrée `research_cycle.run_research_cycle` relie désormais les
-étapes suivantes : récupération bornée des chandeliers Spot Demo, contrôle
-qualité, construction d'un instantané identique pour les huit rôles, débat
-complet, puis archivage SQLite des propositions, critiques, révisions, votes,
-veto, verdict et identité des modèles configurés.
+Le point d'entrée `research_cycle.run_research_cycle` relie les étapes
+suivantes : récupération bornée des chandeliers Spot Demo, contrôle qualité,
+construction d'un instantané identique pour les huit rôles, débat complet,
+puis archivage SQLite des propositions, critiques, révisions, votes, veto,
+verdict et identité des modèles configurés.
+
+Le coordinateur `sync_known_symbol_trade_history` relie aussi la lecture
+historique Spot Demo à la base SQLite locale. Il reprend les identifiants
+depuis les checkpoints et conserve l'état d'une paire qui échoue. Cette
+synchronisation est limitée aux symboles et curseurs déjà connus : elle ne
+certifie pas l'intégralité de l'historique du compte.
 
 `forward_evaluation.evaluate_audited_decision` permet ensuite de comparer un
 verdict archivé à des chandeliers futurs, lorsque l'horizon est entièrement
@@ -111,13 +111,14 @@ de recherche : ils ne démontrent pas une rentabilité future.
 ## Prochaines étapes
 
 1. Faire passer les nouveaux tests et corriger toute régression.
-2. Choisir et vérifier des modèles réellement disponibles gratuitement, puis
-   configurer prudemment les fournisseurs. Aucun appel IA réel n'est activé
-   tant que les clés et identifiants de modèles ne sont pas configurés.
-3. Exécuter des cycles de recherche limités sur Binance Spot Demo et vérifier
-   les journaux ainsi que les évaluations hors échantillon.
-4. Mesurer les résultats sur plusieurs régimes de marché et périodes jamais
-   utilisées pour régler les stratégies.
+2. Construire un inventaire historique fiable des paires et des curseurs de
+   départ sans confondre les actifs détenus aujourd'hui avec tout l'historique.
+3. Vérifier la disponibilité des endpoints de mouvements de compte sur Demo
+   avant d'étendre le ledger aux dépôts, retraits, transferts et conversions.
+4. Configurer prudemment les fournisseurs IA gratuits, sans envoyer de clés ni
+   de données privées dans les prompts.
+5. Mesurer les résultats sur plusieurs régimes de marché et périodes hors
+   échantillon.
 
 La phase actuelle reste strictement Demo, sans endpoint réel et sans méthode
 de placement d'ordres. La PR reste en brouillon jusqu'à la revue et à la
