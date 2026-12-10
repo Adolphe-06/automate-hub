@@ -40,7 +40,7 @@ class ExternalFlow:
         if self.timestamp_ms < 0:
             raise ValueError("timestamp_ms must be non-negative.")
         amount = _decimal(self.amount_quote, "amount_quote")
-        if not self.quote_asset or not self.quote_asset.isalnum():
+        if not isinstance(self.quote_asset, str) or not self.quote_asset.strip().isalnum():
             raise ValueError("quote_asset must be a non-empty alphanumeric symbol.")
         if not isinstance(self.reference, str) or not self.reference.strip():
             raise ValueError("A stable external-flow reference is required.")
@@ -92,7 +92,7 @@ def calculate_daily_pnl(
         raise ValueError("end_time_ms must not precede start_time_ms.")
     end_day = datetime.fromtimestamp(end_time_ms / 1000, tz=timezone.utc).date()
     if end_day != utc_day:
-        raise ValueError("The ending snapshot must fall on the requested UTC day.")
+        raise ValueError("The ending snapshot must fall on the same UTC day as utc_day.")
     if not isinstance(external_flow_history_complete, bool):
         raise ValueError("external_flow_history_complete must be a boolean.")
 
