@@ -160,3 +160,19 @@ inconsistent OHLC ranges, including when Candle objects are constructed directly
 object is passed through the orchestrator to all eight roles. The council still
 needs empirical testing with real provider responses before any model quality
 claim is justified.
+
+
+## Evidence integrity gate
+
+The model adapter requires proposal and critique evidence to be structured references
+into the exact market snapshot supplied to that agent. Each item contains:
+- `field`: a dotted path such as `indicators.values.rsi`;
+- `value`: the exact value present at that path (type and value checked);
+- `reasoning`: the agent's interpretation, kept separate from the measurement.
+
+Unknown paths, fabricated values, type mismatches, free-form unsupported evidence,
+empty evidence lists and oversized lists are rejected before the proposal or critique
+enters the transcript. This verifies that a cited measurement exists in the snapshot;
+it does not prove that the agent's interpretation or conclusion is correct. The
+cross-examination and independent review remain necessary. Invalid model output
+stops the debate rather than being silently accepted.
