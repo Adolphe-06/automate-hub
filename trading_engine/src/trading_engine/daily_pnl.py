@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Sequence
 
 from trading_engine.account_valuation import AccountValuation
+from trading_engine.ledger import LedgerReconciliation
 
 
 def _decimal(value: object, field: str) -> Decimal:
@@ -69,7 +70,7 @@ def calculate_daily_pnl(
     starting_valuation: AccountValuation,
     ending_valuation: AccountValuation,
     external_flows: Sequence[ExternalFlow],
-    external_flow_history_complete: bool,
+    ledger_reconciliation: LedgerReconciliation | None,
 ) -> DailyPnLResult:
     """Calculate daily mark-to-market PnL only with complete equity and flow data.
 
@@ -93,8 +94,6 @@ def calculate_daily_pnl(
     end_day = datetime.fromtimestamp(end_time_ms / 1000, tz=timezone.utc).date()
     if end_day != utc_day:
         raise ValueError("The ending snapshot must fall on the same UTC day as utc_day.")
-    if not isinstance(external_flow_history_complete, bool):
-        raise ValueError("external_flow_history_complete must be a boolean.")
 
     quote = starting_valuation.quote_asset.strip().upper()
     unavailable = DailyPnLResult(
@@ -107,8 +106,20 @@ def calculate_daily_pnl(
         return unavailable
     if ending_valuation.quote_asset.strip().upper() != quote:
         return unavailable
-    if not external_flow_history_complete:
-        return unavailable
+    if ledger_reconciliation is None or not ledger_reconciliation.complete:
+        return DailyPnLResult(
+            False, utc_day.isoformat(), quote, None, None, None, None, None,
+            "Daily PnL unavailable: " + (
+                ledger_reconciliation.reason if ledger_reconciliation is not None
+                else "no ledger reconciliation evidence was supplied."
+            ),
+        )
+    if (ledger_reconciliation.start_time_ms != start_time_ms
+            or ledger_reconciliation.end_time_ms != end_time_ms):
+        return DailyPnLResult(
+            False, utc_day.isoformat(), quote, None, None, None, None, None,
+            "Daily PnL unavailable: ledger coverage does not match the valuation interval.",
+        )
 
     start_equity = _decimal(starting_valuation.equity_quote, "starting equity")
     end_equity = _decimal(ending_valuation.equity_quote, "ending equity")
