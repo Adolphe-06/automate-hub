@@ -30,7 +30,7 @@ rendement.
 - `forward_evaluation.py` : évaluation différée d'un verdict quand les chandeliers futurs sont disponibles, sans fuite de données.
 - `risk.py` : contrôles déterministes de taille de position et de perte.
 - `trade_ledger.py` : normalisation stricte des transactions Spot en Decimal, avec conservation de la devise de commission ; aucune conversion implicite des frais n'est effectuée.
-- `ledger.py` et `ledger_evidence.py` : contrat de couverture du registre financier et assemblage fail-closed des preuves par catégorie, intervalle, pagination et inventaire historique des paires.
+- `ledger.py`, `ledger_evidence.py` et `account_activity_capabilities.py` : contrat de couverture, registre explicite des capacités API et assemblage fail-closed. Une catégorie ne compte que si sa capacité est vérifiée sur Demo et si les preuves couvrent l'intervalle exact, toutes les pages et l'inventaire historique des paires.
 - `exchange/trade_import.py` : import borné par paire depuis des identifiants de départ connus, suivi des échecs et couverture explicitement incomplète au niveau du compte.
 - `exchange/trade_history_store.py` : persistance SQLite des transactions et checkpoints par paire, écriture atomique, reprise et détection des conflits.
 - `exchange/sync_trade_history.py` : synchronisation incrémentale depuis les checkpoints enregistrés ; chaque paire avance uniquement après import et persistance réussis.
@@ -105,7 +105,11 @@ synchronisation est limitée aux symboles et curseurs déjà connus : elle ne
 certifie pas l'intégralité de l'historique du compte.
 
 `build_ledger_reconciliation` assemble les preuves de couverture de chaque
-catégorie du registre financier et de l'inventaire historique des paires.
+catégorie du registre financier et de l'inventaire historique des paires. Il
+exige aussi une capacité explicitement vérifiée sur Demo : les capacités SAPI
+non testées restent bloquantes, même si des objets de preuve sont fournis.
+Voir `docs/account_activity_capabilities.md` pour l'état actuel et le protocole
+de vérification sans opération de retrait, transfert ou trading.
 Une catégorie non prise en charge, non paginée jusqu'au bout, non validée ou
 sans preuve sur l'intervalle exact reste incomplète. Aucun PnL journalier
 complet ne peut être annoncé tant que toutes les catégories nécessaires ne
