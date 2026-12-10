@@ -55,7 +55,7 @@ _DEFAULT_CAPABILITIES = (
         "spot_deposits",
         CapabilityStatus.NOT_TESTED,
         "Wallet SAPI",
-        "/sapi/v1/capital/de deposit/hisrec".replace(" ", ""),
+        "/sapi/v1/capital/deposit/hisrec",
         "Wallet history endpoint is documented separately; Demo availability and permissions are not established.",
     ),
     AccountActivityCapability(
@@ -69,8 +69,8 @@ _DEFAULT_CAPABILITIES = (
         "account_transfers",
         CapabilityStatus.NOT_TESTED,
         "Wallet SAPI",
-        "/sapi/v1/asset/transfer",
-        "Transfer-history coverage and Demo availability have not been verified.",
+        None,
+        "Transfer-history coverage, read-only endpoint, and Demo availability have not been verified.",
     ),
     AccountActivityCapability(
         "rewards_and_distributions",
