@@ -412,3 +412,41 @@ def run_validated_model_debate(
         "issues": list(report.issues),
     }
     return run_model_debate(snapshot, settings)
+
+
+
+def verify_model_council():
+    """Make one tiny JSON-only request per configured role to verify all providers.
+
+    This connectivity check sends no market data and never touches Binance.
+    It consumes eight model requests, so run it once after configuration rather
+    than repeatedly; the shared budget is discarded when this function returns.
+    """
+    from dataclasses import asdict, dataclass
+
+    @dataclass(frozen=True)
+    class Check:
+        role: str
+        provider: str
+        model: str
+        ok: bool
+
+    agents = build_model_council()
+    results = []
+    for agent in agents:
+        response = agent.client.complete(
+            model=agent.model,
+            system=(
+                "This is an API connectivity test, not a market analysis. "
+                "Return exactly one JSON object with the boolean field "
+                '"ok" set to true. Do not include markdown.'
+            ),
+            user='{"task":"connectivity_test","market_data":null}',
+        )
+        if response.get("ok") is not True:
+            raise RuntimeError(
+                f"Provider connectivity test failed for {agent.role} ({agent.model})."
+            )
+        host = urlsplit(agent.client.settings.base_url).hostname or "unknown"
+        results.append(Check(agent.role, host, agent.model, True))
+    return tuple(asdict(result) for result in results)
