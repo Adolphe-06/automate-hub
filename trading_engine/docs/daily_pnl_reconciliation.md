@@ -1,7 +1,7 @@
 # Daily portfolio PnL reconciliation
 
-The daily PnL module is deliberately separate from the trade-history endpoint.
-It calculates **portfolio equity PnL**, not realized PnL per individual trade.
+The daily PnL module calculates **portfolio equity PnL**, not realized PnL per
+individual trade.
 
 ## Formula
 
@@ -10,39 +10,39 @@ It calculates **portfolio equity PnL**, not realized PnL per individual trade.
 - Deposits are positive external flows and are subtracted from the equity change.
 - Withdrawals are negative external flows and therefore added back.
 - Internal Spot buys/sells are not external flows.
-- Trading commissions and mark-to-market changes are included insofar as they are
-  already reflected in the valued account balances.
+- Trading commissions and mark-to-market changes are included insofar as they
+  are already reflected in valued account balances.
 
-## Fail-closed requirements
+## Mandatory ledger coverage evidence
 
-The calculation is unavailable unless all of the following are true:
+A caller cannot mark the ledger complete with a simple boolean. The calculation
+requires a `LedgerReconciliation` whose interval exactly matches both valuation
+snapshots and whose required source categories are all marked complete:
 
-1. The opening account valuation is complete and timestamped exactly at 00:00 UTC.
-2. The closing valuation is complete and falls on the same UTC day.
-3. Both valuations use the same quote asset.
-4. The caller explicitly confirms that the external-flow history for the entire
-   interval is complete.
-5. Every external flow is represented in the same quote asset, has a timestamp
-   inside the snapshot interval, and has a unique stable reference.
+- Spot deposits;
+- Spot withdrawals;
+- account transfers;
+- rewards and distributions;
+- trade history for **all symbols**;
+- conversions and dust operations.
 
-This module does not fetch or infer deposits, withdrawals, transfers, conversions,
-rewards, or other wallet activity. A caller must not set
-`external_flow_history_complete=True` unless all applicable activity sources
-have actually been reconciled. If coverage is uncertain, pass `False`; PnL
-remains unavailable.
+It also requires exhausted pagination, complete symbol coverage, and zero
+unclassified activity. Missing categories, incomplete pages, unenumerated
+symbols, unknown activity, or mismatched time ranges make daily PnL unavailable.
+
+This is an auditable contract for the future importer, not cryptographic proof
+that the upstream source data is correct. The importer must mark a category
+complete only after actually fetching and validating its entire applicable
+history. Unsupported or unavailable Binance Demo history must remain
+incomplete. Never set these flags merely to make the PnL calculation pass.
 
 ## Current limitations
 
-- Binance `GET /api/v3/myTrades` returns trade history for a specified symbol;
-  it is not a complete account-wide ledger by itself.
-- The module currently accepts externally reconciled flows; it does not yet
-  discover every account asset, symbol, or wallet transaction automatically.
-- It does not calculate tax lots, realized PnL per trade, or a complete
-  transfer/conversion ledger.
-- A percentage return is omitted when opening equity is zero.
-- No trading decision is permitted merely because this calculation succeeds.
-  The deterministic risk gate, independent agent tribunal, and human review
-  remain separate safeguards.
-
-The result is a conservative accounting building block, not proof that all
-Binance account activity has been imported.
+- Binance `GET /api/v3/myTrades` is queried for a specified symbol; one call is
+  not a complete account-wide ledger.
+- This project has not yet implemented automatic discovery of every symbol or
+  automatic ingestion/reconciliation of all flow categories.
+- External flows must be supplied in the same quote asset as verified amounts.
+- The module does not calculate tax lots or realized PnL per individual trade.
+- A successful PnL calculation does not authorize a trade. The deterministic
+  risk gate, independent agent tribunal, and human review remain separate.
