@@ -145,3 +145,56 @@ def test_my_trades_rejects_malformed_payload():
     client = signed_client({"unexpected": "object"})
     with pytest.raises(RuntimeError, match="invalid trade-history"):
         client.my_trades_read_only("BTCUSDT")
+
+
+def test_historical_my_trades_paginates_by_trade_id_and_stops_on_short_page():
+    pages = {
+        10: [
+            {"symbol": "BTCUSDT", "id": 10},
+            {"symbol": "BTCUSDT", "id": 12},
+        ],
+        13: [{"symbol": "BTCUSDT", "id": 15}],
+    }
+
+    def respond(params):
+        query = parse_qs(params)
+        return pages.get(int(query["fromId"][0]), [])
+
+    client = signed_client([])
+    client.session = FakeSession(respond)
+    result = client.historical_my_trades_read_only(
+        "btcusdt", from_id=10, max_trades=10, page_limit=2
+    )
+    assert [trade["id"] for trade in result] == [10, 12, 15]
+    assert [parse_qs(call["params"])["fromId"][0] for call in client.session.calls] == ["10", "13"]
+
+
+def test_historical_my_trades_refuses_silent_truncation_at_max_trades():
+    def respond(params):
+        query = parse_qs(params)
+        start = int(query["fromId"][0])
+        return [{"symbol": "BTCUSDT", "id": start + offset} for offset in range(int(query["limit"][0]))]
+
+    client = signed_client([])
+    client.session = FakeSession(respond)
+    with pytest.raises(RuntimeError, match="exceeded max_trades"):
+        client.historical_my_trades_read_only(
+            "BTCUSDT", from_id=1, max_trades=2, page_limit=2
+        )
+
+
+@pytest.mark.parametrize("bad_from_id", [-1, True, 1.5])
+def test_historical_my_trades_rejects_invalid_start_id(bad_from_id):
+    client = signed_client([])
+    with pytest.raises(ValueError, match="from_id"):
+        client.historical_my_trades_read_only("BTCUSDT", from_id=bad_from_id)
+
+
+def test_historical_my_trades_rejects_duplicate_or_wrong_symbol_records():
+    client = signed_client([])
+    client.session = FakeSession(lambda params: [
+        {"symbol": "BTCUSDT", "id": 5},
+        {"symbol": "ETHUSDT", "id": 6},
+    ])
+    with pytest.raises(RuntimeError, match="different symbol"):
+        client.historical_my_trades_read_only("BTCUSDT", from_id=5, page_limit=2)
