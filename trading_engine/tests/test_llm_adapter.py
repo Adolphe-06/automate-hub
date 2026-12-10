@@ -148,3 +148,16 @@ def test_provider_url_requires_https_except_localhost():
     with pytest.raises(ValueError, match="HTTPS"):
         ModelSettings(api_key="x", base_url="http://remote.example/v1", default_model="m")
     ModelSettings(api_key="x", base_url="http://localhost:11434/v1", default_model="m")
+
+
+def test_each_agent_can_use_a_different_provider(monkeypatch):
+    monkeypatch.setenv("AGENT_API_KEY_BEARISH_ANALYST", "bearish-secret")
+    monkeypatch.setenv("AGENT_BASE_URL_BEARISH_ANALYST", "https://second-provider.example/v1")
+    monkeypatch.setenv("AGENT_MODEL_BEARISH_ANALYST", "second/free-model")
+    agents = build_model_council(settings())
+    bearish = agents[2]
+    assert bearish.model == "second/free-model"
+    assert bearish.client.settings.api_key == "bearish-secret"
+    assert bearish.client.settings.base_url == "https://second-provider.example/v1"
+    assert agents[0].client.settings.base_url == "https://provider.example/v1"
+    assert agents[0].client.settings.api_key == "test-secret"
