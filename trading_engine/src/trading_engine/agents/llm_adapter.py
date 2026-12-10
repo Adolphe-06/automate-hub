@@ -316,14 +316,37 @@ class ModelDebateAgent:
 
 
 def build_model_council(settings: ModelSettings | None = None) -> tuple[ModelDebateAgent, ...]:
-    """Build eight role agents; role-specific model IDs can diversify the council."""
-    configured = settings or ModelSettings.from_env()
+    """Build eight role agents, supporting either shared or fully per-role credentials."""
     agents = []
     # One shared budget is essential: eight separate clients must not multiply
     # the allowed per-debate calls by eight.
-    budget = CallBudget(configured.max_calls_per_debate)
-    for role in AGENT_ROLES:
-        role_settings = configured.for_role(role)
+    if settings is not None:
+        budget = CallBudget(settings.max_calls_per_debate)
+        role_settings_list = [settings.for_role(role) for role in AGENT_ROLES]
+    else:
+        timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", "25"))
+        max_tokens = int(os.getenv("LLM_MAX_TOKENS", "900"))
+        max_calls = int(os.getenv("LLM_MAX_CALLS_PER_DEBATE", "29"))
+        budget = CallBudget(max_calls)
+        shared_key = os.getenv("LLM_API_KEY", "").strip()
+        shared_base = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1").strip().rstrip("/")
+        shared_model = os.getenv("LLM_MODEL", "").strip()
+        role_settings_list = []
+        for role in AGENT_ROLES:
+            suffix = _slug(role)
+            key = os.getenv(f"AGENT_API_KEY_{suffix}", shared_key).strip()
+            base = os.getenv(f"AGENT_BASE_URL_{suffix}", shared_base).strip().rstrip("/")
+            model = os.getenv(f"AGENT_MODEL_{suffix}", shared_model).strip()
+            if not key or not model:
+                raise RuntimeError(
+                    f"Configure LLM_API_KEY/LLM_MODEL or AGENT_API_KEY_{suffix}/AGENT_MODEL_{suffix}."
+                )
+            role_settings_list.append(ModelSettings(
+                api_key=key, base_url=base, default_model=model,
+                timeout_seconds=timeout, max_tokens=max_tokens,
+                max_calls_per_debate=max_calls,
+            ))
+    for role, role_settings in zip(AGENT_ROLES, role_settings_list, strict=True):
         agents.append(ModelDebateAgent(
             role=role,
             client=OpenAICompatibleClient(role_settings, budget=budget),
