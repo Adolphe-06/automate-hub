@@ -104,3 +104,16 @@ def test_nonfinal_page_is_persisted_but_not_claimed_complete(tmp_path):
     )
     assert store.get_next_cursor(SOURCE) == "c1"
     assert store.list_records()[0].event_id == "dep-1"
+
+
+def test_cursor_must_advance_and_source_must_be_known(tmp_path):
+    store = AccountActivityStore(tmp_path / "activity.sqlite")
+    with pytest.raises(ValueError, match="Unknown account activity source"):
+        store.initialize_source("unknown_source", "c0")
+    store.initialize_source(SOURCE, "c0")
+    with pytest.raises(ValueError, match="must advance"):
+        store.commit_page(
+            make_batch(), expected_cursor="c0", next_cursor="c0"
+        )
+    assert store.get_next_cursor(SOURCE) == "c0"
+    assert store.count_records() == 0
