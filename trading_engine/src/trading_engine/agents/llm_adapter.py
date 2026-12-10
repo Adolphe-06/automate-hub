@@ -182,7 +182,9 @@ class ModelDebateAgent:
             f"You are the {self.role} in an adversarial Binance Spot research council. "
             f"{ROLE_PROMPTS[self.role]} "
             "Use only supplied market data. Never claim certainty or promise profit. "
-            "Do not invent prices, indicators or news. Return exactly one valid JSON object, "
+            "Do not invent prices, indicators or news. When citing an indicator, name its exact "
+            "field and supplied value; separate measured facts from interpretation. Do not "
+            "recalculate or silently alter supplied indicator values. Return exactly one valid JSON object, "
             "without markdown or surrounding commentary. Use BUY, CLOSE or WAIT for actions."
         )
         user = json.dumps(
