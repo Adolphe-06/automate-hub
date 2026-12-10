@@ -48,3 +48,17 @@ def test_rejects_non_chronological_candles():
     data[2] = Candle(0, 12, 13, 11, 12, 10, 179_999)
     with pytest.raises(ValueError, match="chronological"):
         run_backtest(data, BacktestConfig(fast_period=1, slow_period=2))
+
+
+def test_max_drawdown_includes_final_liquidation_costs():
+    data = candles([100, 100, 100, 100, 100, 100])
+    result = run_backtest(data, BacktestConfig(
+        starting_quote=1_000, fast_period=1, slow_period=2,
+        fee_bps=100, slippage_bps=100,
+    ))
+    # The position is marked before exit costs, then liquidated at the final close.
+    # Realized equity must therefore produce a larger drawdown than the interim mark.
+    assert result.ending_quote < result.equity_curve[-2]
+    assert result.max_drawdown == pytest.approx(
+        (1_000 - result.ending_quote) / 1_000
+    )
