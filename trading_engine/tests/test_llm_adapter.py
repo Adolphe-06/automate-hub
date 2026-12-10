@@ -215,6 +215,9 @@ def test_validated_entrypoint_passes_quality_report_to_council(monkeypatch):
     assert captured["data_quality"]["valid"] is True
     assert captured["data_quality"]["candle_count"] == 30
     assert len(captured["candles"]) == 30
+    assert captured["indicators"]["calculation"] == "deterministic_ohlcv_v1"
+    assert captured["indicators"]["as_of_close_time"] == series[-1].close_time
+    assert "rsi" in captured["indicators"]["values"]
 
 
 
