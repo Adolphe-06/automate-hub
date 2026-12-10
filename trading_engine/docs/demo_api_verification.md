@@ -47,3 +47,40 @@ with the Demo REST base URL. Wallet history APIs are documented separately
 under SAPI. The Demo guide does not explicitly confirm Wallet SAPI availability.
 No deposit, withdrawal, transfer, reward, conversion, or dust endpoint is
 called or marked Demo-verified by this preflight.
+
+## Windows PowerShell command-line use
+
+From the `trading_engine` directory, install the package in editable mode:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+```
+
+Set the Demo credentials in the current PowerShell session. Replace the
+placeholders locally; do not include the actual values in screenshots, source
+files, GitHub issues, or ChatGPT messages:
+
+```powershell
+$env:BINANCE_API_KEY = "YOUR_DEMO_API_KEY"
+$env:BINANCE_API_SECRET = "YOUR_DEMO_API_SECRET"
+```
+
+Run the bounded preflight for a Spot symbol:
+
+```powershell
+trading-engine-verify-demo --symbol BTCUSDT
+```
+
+You can probe more than one explicitly selected symbol by repeating
+`--symbol`. The command requires both credentials and exits with a non-zero
+status if configuration or any check fails. Close the terminal when finished
+to discard these session-scoped environment variables. Use an API key with
+read-only permissions; do not grant trading, withdrawal, or transfer
+permissions.
+
+If PowerShell blocks virtual-environment activation, use
+`py -3.11 -m pip install -e .` and then
+`py -3.11 -m trading_engine.verify_demo_cli --symbol BTCUSDT` from the
+same directory instead.
