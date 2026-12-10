@@ -9,6 +9,9 @@ description = "Modular Binance Spot Demo research and risk engine"
 requires-python = ">=3.11"
 dependencies = ["requests>=2.32,<3"]
 
+[project.scripts]
+trading-engine-check-models = "trading_engine.check_models:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "ruff>=0.6,<1"]
 
