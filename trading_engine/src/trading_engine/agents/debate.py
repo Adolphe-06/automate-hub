@@ -77,8 +77,10 @@ def resolve_debate(*, proposals: list[Proposal], critiques: list[Critique],
     if risk_veto:
         return DebateVerdict("WAIT", False, "Risk Guardian veto: no trade may proceed.",
             tuple(v.rationale for v in tribunal_votes), len(proposals), len(critiques), len(revisions))
-    if len(tribunal_votes) < 3:
-        return DebateVerdict("WAIT", False, "Insufficient independent tribunal votes.",
+    judges = [vote.judge.strip() for vote in tribunal_votes]
+    if len(tribunal_votes) < 3 or len(set(judges)) != len(judges) or any(not j for j in judges):
+        return DebateVerdict("WAIT", False,
+            "At least three distinct, named tribunal judges are required.",
             tuple(v.rationale for v in tribunal_votes), len(proposals), len(critiques), len(revisions))
     critical = tuple(risk for vote in tribunal_votes for risk in vote.unresolved_critical_risks)
     critical += tuple(c.objection for c in critiques if c.severity == "critical")
