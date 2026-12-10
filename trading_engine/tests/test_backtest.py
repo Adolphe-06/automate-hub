@@ -1,3 +1,5 @@
+import math
+
 from trading_engine.backtest import BacktestConfig, run_backtest
 from trading_engine.market_data import Candle
 import pytest
@@ -39,7 +41,7 @@ def test_rejects_too_short_history():
 
 
 def test_rejects_bad_periods():
-    with pytest.raises(ValueError, match="fast_period"):
+    with pytest.raises(ValueError, match="periods"):
         BacktestConfig(fast_period=5, slow_period=5)
 
 
@@ -56,9 +58,30 @@ def test_max_drawdown_includes_final_liquidation_costs():
         starting_quote=1_000, fast_period=1, slow_period=2,
         fee_bps=100, slippage_bps=100,
     ))
-    # The position is marked before exit costs, then liquidated at the final close.
-    # Realized equity must therefore produce a larger drawdown than the interim mark.
     assert result.ending_quote < result.equity_curve[-2]
     assert result.max_drawdown == pytest.approx(
         (1_000 - result.ending_quote) / 1_000
     )
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf, True])
+def test_backtest_rejects_non_finite_config_values(bad):
+    with pytest.raises(ValueError):
+        BacktestConfig(starting_quote=bad)
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf, True])
+def test_backtest_rejects_non_finite_candle_prices(bad):
+    data = candles([10, 11, 12, 13, 14])
+    last = data[-1]
+    data[-1] = Candle(last.open_time, last.open, last.high, last.low, bad, last.volume, last.close_time)
+    with pytest.raises(ValueError, match="finite"):
+        run_backtest(data, BacktestConfig(fast_period=1, slow_period=2))
+
+
+def test_backtest_rejects_inconsistent_ohlc():
+    data = candles([10, 11, 12, 13, 14])
+    last = data[-1]
+    data[-1] = Candle(last.open_time, last.open, last.high, last.close + 5, last.close, last.volume, last.close_time)
+    with pytest.raises(ValueError, match="inconsistent"):
+        run_backtest(data, BacktestConfig(fast_period=1, slow_period=2))
