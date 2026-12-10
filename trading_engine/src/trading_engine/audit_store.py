@@ -91,6 +91,11 @@ class DebateAuditStore:
                     model TEXT,
                     PRIMARY KEY(run_id, role)
                 );
+                CREATE TABLE IF NOT EXISTS decision_evaluations (
+                    run_id INTEGER PRIMARY KEY REFERENCES debate_runs(id) ON DELETE CASCADE,
+                    evaluated_at TEXT NOT NULL,
+                    evaluation_json TEXT NOT NULL
+                );
                 """
             )
 
@@ -181,6 +186,10 @@ class DebateAuditStore:
                 "SELECT role, provider, model FROM debate_agents WHERE run_id = ? ORDER BY role",
                 (run_id,),
             ).fetchall()
+            evaluation = connection.execute(
+                "SELECT evaluated_at, evaluation_json FROM decision_evaluations WHERE run_id = ?",
+                (run_id,),
+            ).fetchone()
         return {
             "id": row["id"],
             "created_at": row["created_at"],
@@ -199,7 +208,30 @@ class DebateAuditStore:
                 for item in events
             ],
             "agents": [dict(item) for item in agents],
+            "evaluation": (
+                {
+                    "evaluated_at": evaluation["evaluated_at"],
+                    "result": json.loads(evaluation["evaluation_json"]),
+                }
+                if evaluation is not None else None
+            ),
         }
+
+    def save_evaluation(self, run_id: int, evaluation: Mapping[str, object]) -> None:
+        """Attach one final forward evaluation to a previously saved debate run."""
+        with self._connect() as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM debate_runs WHERE id = ?", (run_id,)
+            ).fetchone()
+            if exists is None:
+                raise ValueError(f"Unknown debate run ID: {run_id}")
+            connection.execute(
+                """
+                INSERT INTO decision_evaluations (run_id, evaluated_at, evaluation_json)
+                VALUES (?, ?, ?)
+                """,
+                (run_id, datetime.now(timezone.utc).isoformat(), _json(evaluation)),
+            )
 
     def list_runs(self, limit: int = 50) -> list[dict[str, object]]:
         if not 1 <= limit <= 500:
