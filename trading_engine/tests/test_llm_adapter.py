@@ -215,3 +215,42 @@ def test_validated_entrypoint_passes_quality_report_to_council(monkeypatch):
     assert captured["data_quality"]["valid"] is True
     assert captured["data_quality"]["candle_count"] == 30
     assert len(captured["candles"]) == 30
+
+
+
+@pytest.mark.parametrize("bad_confidence", [True, False, float("nan"), float("inf"), -0.01, 1.01, "0.7", None])
+def test_agent_rejects_invalid_confidence_values(monkeypatch, bad_confidence):
+    agent = ModelDebateAgent(
+        role="Bullish Analyst",
+        client=OpenAICompatibleClient(settings()),
+        model="test/free-model",
+    )
+    monkeypatch.setattr(
+        agent, "_ask",
+        lambda *args, **kwargs: {
+            "action": "BUY", "confidence": bad_confidence,
+            "thesis": "trend supports a test hypothesis",
+            "evidence": ["closed candles only"],
+            "invalidation": "trend reverses",
+        },
+    )
+    with pytest.raises(ValueError, match="confidence"):
+        agent.propose({"symbol": "BTCUSDT"})
+
+
+def test_agent_rejects_empty_or_non_string_required_text(monkeypatch):
+    agent = ModelDebateAgent(
+        role="Bullish Analyst",
+        client=OpenAICompatibleClient(settings()),
+        model="test/free-model",
+    )
+    monkeypatch.setattr(
+        agent, "_ask",
+        lambda *args, **kwargs: {
+            "action": "BUY", "confidence": 0.7,
+            "thesis": "   ", "evidence": [],
+            "invalidation": "trend reverses",
+        },
+    )
+    with pytest.raises(ValueError, match="thesis"):
+        agent.propose({"symbol": "BTCUSDT"})
