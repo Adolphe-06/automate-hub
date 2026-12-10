@@ -36,4 +36,6 @@ The multi-agent debate is a core product requirement. The council must expose di
 - Critiques must cite measurable evidence or explicit assumptions; preserve minority dissent.
 
 ## Implementation status
-The initial Python contracts and verdict resolver exist in agents/debate.py. They define the protocol but do not yet instantiate eight LLM agents. Next: independent prompts, structured outputs, provider/orchestrator, retries, timeouts and auditable transcript.
+The Python contracts and verdict resolver exist in agents/debate.py. The provider-neutral orchestration layer now exists in agents/orchestrator.py: it requires exactly eight distinct roles, collects independent proposals before cross-examination, gathers critiques, requests revisions, collects four distinct tribunal votes, and applies the Risk Guardian veto. It returns a structured transcript for auditing.
+
+This is an orchestration framework, not yet eight running LLMs. Test doubles currently verify the debate lifecycle. Next: implement a structured-output model adapter, assign separate model/provider configurations, add bounded retries/timeouts and persistent audit storage. No model API credentials are committed and no live trading or order placement is enabled.
