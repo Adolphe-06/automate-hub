@@ -84,7 +84,9 @@ def test_historical_klines_rejects_unbounded_or_invalid_ranges():
 def signed_client(payload):
     settings = Settings(api_key="demo-public-key", api_secret="demo-secret")
     client = BinanceSpotDemoClient(settings)
-    client.session = FakeSession(lambda params: payload)
+    fake_session = FakeSession(lambda params: payload)
+    fake_session.headers.update(client.session.headers)
+    client.session = fake_session
     return client
 
 
