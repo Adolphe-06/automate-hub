@@ -253,3 +253,20 @@ def build_model_council(settings: ModelSettings | None = None) -> tuple[ModelDeb
         # as eight independent foundation models.
         pass
     return agents
+
+
+def run_model_debate(
+    market_snapshot: Mapping[str, object],
+    settings: ModelSettings | None = None,
+):
+    """Build the configured eight-model council and run the existing debate engine.
+
+    Import is local to keep the provider adapter independent of orchestrator imports.
+    Provider/configuration failures abort the run; no fallback BUY is possible.
+    """
+    from trading_engine.agents.orchestrator import run_debate
+
+    return run_debate(
+        agents=build_model_council(settings),
+        market_snapshot=market_snapshot,
+    )
