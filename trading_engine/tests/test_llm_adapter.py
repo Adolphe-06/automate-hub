@@ -439,3 +439,82 @@ def test_provider_smoke_check_fails_closed_on_wrong_json(monkeypatch):
     monkeypatch.setattr(adapter, "build_model_council", lambda: (agent,))
     with pytest.raises(RuntimeError, match="connectivity test failed"):
         adapter.verify_model_council()
+
+
+
+def test_proposal_evidence_must_match_exact_snapshot_field_and_value(monkeypatch):
+    agent = ModelDebateAgent(
+        role="Market Analyst",
+        client=OpenAICompatibleClient(settings()),
+        model="test/free-model",
+    )
+    snapshot = {"indicators": {"values": {"rsi": 54.2}}}
+    monkeypatch.setattr(
+        agent, "_ask",
+        lambda *args, **kwargs: {
+            "action": "WAIT", "confidence": 0.6, "thesis": "Momentum is mixed.",
+            "evidence": [{
+                "field": "indicators.values.rsi", "value": 54.2,
+                "reasoning": "RSI is not at an extreme.",
+            }],
+            "invalidation": "RSI moves above 70 with confirming trend.",
+        },
+    )
+    proposal = agent.propose(snapshot)
+    assert proposal.evidence == (
+        'indicators.values.rsi=54.2 — RSI is not at an extreme.',
+    )
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        [{"field": "indicators.values.rsi", "value": 99.0, "reasoning": "invented"}],
+        [{"field": "indicators.values.missing", "value": 54.2, "reasoning": "missing"}],
+        [{"field": "indicators.values.rsi", "value": "54.2", "reasoning": "wrong type"}],
+        ["RSI is strong"],
+        [],
+    ],
+)
+def test_proposal_rejects_unverifiable_evidence(monkeypatch, evidence):
+    agent = ModelDebateAgent(
+        role="Market Analyst",
+        client=OpenAICompatibleClient(settings()),
+        model="test/free-model",
+    )
+    monkeypatch.setattr(
+        agent, "_ask",
+        lambda *args, **kwargs: {
+            "action": "WAIT", "confidence": 0.6, "thesis": "A cautious thesis.",
+            "evidence": evidence, "invalidation": "New evidence changes the view.",
+        },
+    )
+    with pytest.raises(ValueError, match="evidence|cited"):
+        agent.propose({"indicators": {"values": {"rsi": 54.2}}})
+
+
+def test_critique_evidence_must_match_market_snapshot(monkeypatch):
+    agent = ModelDebateAgent(
+        role="Devil's Advocate",
+        client=OpenAICompatibleClient(settings()),
+        model="test/free-model",
+    )
+    monkeypatch.setattr(
+        agent, "_ask",
+        lambda *args, **kwargs: {
+            "critiques": [{
+                "target": "Bullish Analyst",
+                "objection": "The cited momentum does not prove a breakout.",
+                "evidence": [{
+                    "field": "indicators.values.rsi", "value": 54.2,
+                    "reasoning": "RSI alone does not establish a breakout.",
+                }],
+                "severity": "medium", "requires_revision": True,
+            }],
+        },
+    )
+    result = agent.critique(
+        {"indicators": {"values": {"rsi": 54.2}}}, (),
+    )
+    assert len(result) == 1
+    assert "indicators.values.rsi=54.2" in result[0].evidence[0]
