@@ -78,6 +78,10 @@ class SymbolCoverageEvidence:
             raise ValueError("Symbol coverage flags must be booleans.")
         if not isinstance(self.historical_inventory_method, str) or not self.historical_inventory_method.strip():
             raise ValueError("A description of the historical inventory method is required.")
+        if self.error_code is not None and (
+            not isinstance(self.error_code, str) or not self.error_code.strip()
+        ):
+            raise ValueError("error_code must be a non-empty string or None.")
 
     @property
     def complete(self) -> bool:
