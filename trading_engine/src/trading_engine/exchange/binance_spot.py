@@ -17,6 +17,8 @@ from trading_engine.config import Settings
 
 class BinanceSpotDemoClient:
     def __init__(self, settings: Settings, timeout: float = 10.0):
+        if timeout <= 0:
+            raise ValueError("timeout must be positive.")
         self.settings = settings
         self.timeout = timeout
         self.session = requests.Session()
@@ -45,19 +47,87 @@ class BinanceSpotDemoClient:
         response.raise_for_status()
         return response.json()
 
-    def account_read_only(self, recv_window: int = 5000) -> dict:
+    def _signed_get(self, path: str, params: dict[str, object]) -> object:
+        """Perform a signed USER_DATA GET without exposing signing material.
+
+        Do not log the URL, params, request exception, API key, or signature.
+        Binance requires the signature in the query string for this REST flow.
+        """
         if not self.settings.api_key or not self.settings.api_secret:
             raise RuntimeError("BINANCE_API_KEY and BINANCE_API_SECRET are required for account reads.")
-        params = {"recvWindow": recv_window, "timestamp": int(time.time() * 1000)}
-        query = urlencode(params)
+        signed_params = dict(params)
+        signed_params["timestamp"] = int(time.time() * 1000)
+        query = urlencode(signed_params)
         signature = hmac.new(
             self.settings.api_secret.encode("utf-8"), query.encode("utf-8"), hashlib.sha256
         ).hexdigest()
-        response = self.session.get(
-            self._url("/api/v3/account"), params=f"{query}&signature={signature}", timeout=self.timeout
+        try:
+            response = self.session.get(
+                self._url(path),
+                params=f"{query}&signature={signature}",
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            return response.json()
+        except requests.RequestException:
+            # requests exceptions can include the full URL, including signature.
+            raise RuntimeError("Binance Demo account read failed; request details were redacted.") from None
+
+    @staticmethod
+    def _validate_recv_window(recv_window: int) -> None:
+        if isinstance(recv_window, bool) or not isinstance(recv_window, int):
+            raise ValueError("recv_window must be an integer.")
+        if not 1 <= recv_window <= 5000:
+            raise ValueError("recv_window must be between 1 and 5000 milliseconds.")
+
+    def account_read_only(self, recv_window: int = 5000) -> dict:
+        """Read Spot account balances; this does not estimate total quote equity."""
+        self._validate_recv_window(recv_window)
+        payload = self._signed_get(
+            "/api/v3/account",
+            {"recvWindow": recv_window, "omitZeroBalances": "true"},
         )
-        response.raise_for_status()
-        return response.json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("balances"), list):
+            raise RuntimeError("Binance returned an invalid account payload.")
+        return payload
+
+    def my_trades_read_only(
+        self,
+        symbol: str,
+        *,
+        start_time: int | None = None,
+        end_time: int | None = None,
+        limit: int = 500,
+        recv_window: int = 5000,
+    ) -> list[dict]:
+        """Read fills for one symbol only; this is not a complete account-wide PnL."""
+        normalized_symbol = symbol.strip().upper()
+        if not normalized_symbol or not normalized_symbol.isalnum():
+            raise ValueError("symbol must contain only letters and digits.")
+        self._validate_recv_window(recv_window)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000.")
+        for name, value in (("start_time", start_time), ("end_time", end_time)):
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 0
+            ):
+                raise ValueError(f"{name} must be a non-negative integer timestamp.")
+        if start_time is not None and end_time is not None:
+            if start_time > end_time or end_time - start_time > 86_400_000:
+                raise ValueError("Trade history range must be ordered and no longer than 24 hours.")
+        params: dict[str, object] = {
+            "symbol": normalized_symbol,
+            "limit": limit,
+            "recvWindow": recv_window,
+        }
+        if start_time is not None:
+            params["startTime"] = start_time
+        if end_time is not None:
+            params["endTime"] = end_time
+        payload = self._signed_get("/api/v3/myTrades", params)
+        if not isinstance(payload, list) or any(not isinstance(item, dict) for item in payload):
+            raise RuntimeError("Binance returned an invalid trade-history payload.")
+        return payload
 
     _KLINE_INTERVALS = {
         "1s", "1m", "3m", "5m", "15m", "30m",
