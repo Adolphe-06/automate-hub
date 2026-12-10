@@ -43,13 +43,21 @@ class DebateAuditStore:
     """Persist debate runs and ordered events in a local SQLite database."""
 
     def __init__(self, database_path: str | Path):
-        self.database_path = str(database_path)
-        if self.database_path != ":memory:":
+        requested_path = str(database_path)
+        self._use_uri = requested_path == ":memory:"
+        self.database_path = (
+            f"file:debate_audit_{id(self)}?mode=memory&cache=shared"
+            if self._use_uri else requested_path
+        )
+        self._keeper = (
+            sqlite3.connect(self.database_path, uri=True) if self._use_uri else None
+        )
+        if not self._use_uri:
             Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database_path)
+        connection = sqlite3.connect(self.database_path, uri=self._use_uri)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         return connection
