@@ -22,7 +22,8 @@ class FakeClient:
         self.calls.append((symbol, kwargs))
         if symbol in self.errors:
             raise RuntimeError(self.errors[symbol])
-        return self.responses.get(symbol, [])
+        from_id = kwargs.get("from_id", 0)
+        return [item for item in self.responses.get(symbol, []) if item["id"] >= from_id]
 
 
 def test_sync_reads_saved_cursor_persists_and_advances(tmp_path):
