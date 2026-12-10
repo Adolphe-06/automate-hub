@@ -307,3 +307,39 @@ def test_builds_council_with_only_per_role_provider_credentials(monkeypatch):
     assert len({agent.client.settings.base_url for agent in agents}) == 8
     assert len({agent.model for agent in agents}) == 8
     assert all(agent.client.budget is agents[0].client.budget for agent in agents)
+
+
+@pytest.mark.parametrize("bad_confidence", [True, float("nan"), float("inf"), -0.1, 1.1, "0.5", None])
+def test_agent_rejects_invalid_revision_confidence(monkeypatch, bad_confidence):
+    from trading_engine.agents.debate import Proposal
+    agent = ModelDebateAgent(
+        role="Bullish Analyst",
+        client=OpenAICompatibleClient(settings()),
+        model="test/free-model",
+    )
+    monkeypatch.setattr(
+        agent, "_ask",
+        lambda *args, **kwargs: {
+            "revised_action": "WAIT",
+            "confidence": bad_confidence,
+            "response_to_critique": "The critique weakens the original thesis.",
+            "unresolved_objections": [],
+        },
+    )
+    proposal = Proposal("Bullish Analyst", "BUY", 0.7, "trend case", ("closed candles",), "trend breaks")
+    with pytest.raises(ValueError, match="confidence"):
+        agent.revise({"symbol": "BTCUSDT"}, proposal, ())
+
+
+def test_risk_guardian_requires_nonempty_veto_rationale(monkeypatch):
+    agent = ModelDebateAgent(
+        role="Risk Guardian",
+        client=OpenAICompatibleClient(settings()),
+        model="test/free-model",
+    )
+    monkeypatch.setattr(
+        agent, "_ask",
+        lambda *args, **kwargs: {"risk_veto": False, "rationale": " "},
+    )
+    with pytest.raises(ValueError, match="rationale"):
+        agent.risk_veto({"symbol": "BTCUSDT"}, (), (), ())
