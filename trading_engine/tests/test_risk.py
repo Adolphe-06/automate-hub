@@ -41,3 +41,9 @@ def test_rejects_non_positive_values(equity, proposed):
 def test_rejects_invalid_limits():
     with pytest.raises(ValueError):
         RiskLimits(max_position_fraction=0, max_daily_loss_fraction=0.03)
+
+def test_rejects_loss_exactly_at_daily_limit():
+    result = evaluate_proposed_position(
+        equity_quote=1000, proposed_quote=10, daily_pnl_quote=-30, limits=limits()
+    )
+    assert result.approved is False
