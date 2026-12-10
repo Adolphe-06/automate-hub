@@ -24,8 +24,6 @@ class BinanceSpotDemoClient:
         self.settings = settings
         self.timeout = timeout
         self.session = requests.Session()
-        if settings.api_key:
-            self.session.headers.update({"X-MBX-APIKEY": settings.api_key})
 
     def _url(self, path: str) -> str:
         return f"{self.settings.base_url}{path}"
@@ -78,6 +76,7 @@ class BinanceSpotDemoClient:
             response = self.session.get(
                 self._url(path),
                 params=f"{query}&signature={signature}",
+                headers={"X-MBX-APIKEY": self.settings.api_key},
                 timeout=self.timeout,
             )
             response.raise_for_status()
