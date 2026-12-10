@@ -176,3 +176,22 @@ enters the transcript. This verifies that a cited measurement exists in the snap
 it does not prove that the agent's interpretation or conclusion is correct. The
 cross-examination and independent review remain necessary. Invalid model output
 stops the debate rather than being silently accepted.
+
+
+## Independent local pre-trade gate
+
+The Risk Guardian model is not the only risk control. After the tribunal,
+a separate deterministic local gate checks any approved BUY using account
+equity, proposed quote size, daily PnL and explicitly configured position/daily
+loss limits. This private risk context is passed only to the local gate; it is
+not included in the market snapshot sent to AI providers.
+
+A BUY is downgraded to WAIT if risk context or limits are missing, malformed,
+or outside limits. The result and reason are stored as a separate
+`deterministic_risk_gate` audit event. Passing this check still requires human
+approval; it does not enable order execution. CLOSE and WAIT do not require a
+new-position sizing check in this milestone.
+
+Any exception or invalid response from any of the eight agents, including Risk
+Guardian, aborts the cycle. The orchestrator never converts a partial debate
+into a verdict or reuses an earlier agent response.
