@@ -100,7 +100,7 @@ class SpotTradeHistoryStore:
     ) -> int:
         """Atomically insert idempotent fills and advance checkpoint after success.
 
-        Replaying identical records is safe. Reusing a trade ID with changed
+        Replaying an already committed identical batch is safe. Reusing a trade ID with changed
         content is a hard conflict and rolls back the entire transaction.
         """
         symbol = _symbol(symbol)
@@ -127,6 +127,18 @@ class SpotTradeHistoryStore:
                 raise ValueError("Symbol checkpoint has not been initialized.")
             current = int(row["next_trade_id"])
             if current != expected_start_id:
+                # Permit a byte-for-byte replay of an already committed batch,
+                # but never accept stale input that would add or alter records.
+                if fills and all(fill.trade_id < current for fill in fills):
+                    for fill in fills:
+                        existing = connection.execute(
+                            "SELECT payload_json FROM spot_trade_fills "
+                            "WHERE symbol = ? AND trade_id = ?",
+                            (symbol, fill.trade_id),
+                        ).fetchone()
+                        if existing is None or existing["payload_json"] != _fill_payload(fill):
+                            raise ValueError("Conflicting or unknown record in stale import.")
+                    return current
                 raise ValueError("Checkpoint changed; reload it before importing.")
 
             max_id = current - 1
