@@ -35,7 +35,7 @@ rendement.
 - `research_cycle.py` : récupération historique bornée, contrôle qualité, débat complet à huit rôles et archivage du verdict.
 - `forward_evaluation.py` : évaluation différée d'un verdict quand les chandeliers futurs sont disponibles, sans fuite de données.
 - `risk.py` : contrôles déterministes de taille de position et de perte.
-- `trade_ledger.py` : normalisation stricte des transactions Spot en Decimal, avec conservation de la devise de commission ; aucune conversion implicite des frais n'est effectuée.
+- `trade_ledger.py` : normalisation stricte des transactions Spot en Decimal, avec conservation de la devise de commission ; aucune conversion implicite des frais n'est effectuée.\n- `exchange/trade_import.py` : import borné par paire depuis des identifiants de départ connus, suivi des échecs et couverture explicitement incomplète au niveau du compte.
 - `symbol_discovery.py` : découverte des paires Spot/USDT actives pour les actifs actuellement détenus ; ne prétend pas retrouver les paires historiques déjà entièrement vendues.
 - `account_valuation.py` : valorisation conservatrice des soldes libres et verrouillés en USDT ; tout actif sans prix vérifié rend le total indisponible.
 - `backtest.py` : simulation historique long-only avec frais et glissement.
