@@ -125,6 +125,14 @@ class DebateAuditStore:
         for item in transcript.tribunal_votes:
             events.append(("tribunal_vote", item.judge, asdict(item)))
         events.append(("risk_veto", "Risk Guardian", {"risk_veto": transcript.risk_veto}))
+        events.append((
+            "deterministic_risk_gate",
+            "Local Risk Engine",
+            {
+                "approved": transcript.deterministic_risk_approved,
+                "reason": transcript.deterministic_risk_reason,
+            },
+        ))
         events.append(("verdict", "Chief Judge", verdict))
 
         with self._connect() as connection:
