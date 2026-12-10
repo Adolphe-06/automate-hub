@@ -346,3 +346,42 @@ def test_risk_guardian_requires_nonempty_veto_rationale(monkeypatch):
     )
     with pytest.raises(ValueError, match="rationale"):
         agent.risk_veto({"symbol": "BTCUSDT"}, (), (), ())
+
+
+
+def test_mixed_openrouter_and_gemini_free_profile(monkeypatch):
+    from trading_engine.agents.llm_adapter import build_model_council
+
+    monkeypatch.setenv("LLM_API_KEY", "openrouter-test-key")
+    monkeypatch.setenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    role_models = {
+        "MARKET_ANALYST": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "BULLISH_ANALYST": "google/gemma-4-26b-a4b-it:free",
+        "BEARISH_ANALYST": "meta/muse-ember-1.1:free",
+        "TECHNICAL_ANALYST": "nvidia/nemotron-3.5-lightning:free",
+        "QUANT_ANALYST": "google/gemma-4-31b-it:free",
+        "DEVIL_S_ADVOCATE": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "RISK_GUARDIAN": "nvidia/nemotron-3.5-super-vl:free",
+    }
+    for role, model in role_models.items():
+        monkeypatch.setenv(f"AGENT_MODEL_{role}", model)
+
+    monkeypatch.setenv("AGENT_API_KEY_CHIEF_JUDGE", "gemini-test-key")
+    monkeypatch.setenv(
+        "AGENT_BASE_URL_CHIEF_JUDGE",
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+    )
+    monkeypatch.setenv("AGENT_MODEL_CHIEF_JUDGE", "gemini-3.8-flash")
+
+    agents = build_model_council()
+    assert len(agents) == 8
+    assert agents[0].client.settings.base_url == "https://openrouter.ai/api/v1"
+    assert agents[0].client.settings.api_key == "openrouter-test-key"
+    chief = next(agent for agent in agents if agent.role == "Chief Judge")
+    assert chief.client.settings.base_url == (
+        "https://generativelanguage.googleapis.com/v1beta/openai"
+    )
+    assert chief.client.settings.api_key == "gemini-test-key"
+    assert chief.model == "gemini-3.8-flash"
+    assert all(agent.client.budget is agents[0].client.budget for agent in agents)
