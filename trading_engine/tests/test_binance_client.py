@@ -242,3 +242,8 @@ def test_discover_current_asset_symbols_combines_demo_account_and_exchange_info(
     assert result.historical_symbol_coverage_complete is False
     assert client.session.calls[0]["url"].endswith("/api/v3/account")
     assert client.session.calls[1]["url"].endswith("/api/v3/exchangeInfo")
+
+
+def test_client_rejects_live_binance_host():
+    with pytest.raises(ValueError, match="restricted to Binance Spot Demo"):
+        BinanceSpotDemoClient(Settings(base_url="https://api.binance.com"))
