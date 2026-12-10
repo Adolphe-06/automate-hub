@@ -393,23 +393,31 @@ def test_provider_smoke_check_calls_each_configured_agent_once(monkeypatch):
     import trading_engine.agents.llm_adapter as adapter
 
     calls = []
-    agents = []
-    for index in range(8):
-        role = AGENT_ROLES[index]
-        model = f"provider/model-{index}"
 
-        class FakeClient:
-            settings = SimpleNamespace(base_url=f"https://provider-{index}.example/v1")
+    class FakeClient:
+        def __init__(self, index, role):
+            self.role = role
+            self.settings = SimpleNamespace(
+                base_url=f"https://provider-{index}.example/v1"
+            )
 
-            def complete(self, *, model, system, user):
-                calls.append((role, model, system, user))
-                return {"ok": True}
+        def complete(self, *, model, system, user):
+            calls.append((self.role, model, system, user))
+            return {"ok": True}
 
-        agents.append(SimpleNamespace(role=role, model=model, client=FakeClient()))
+    agents = [
+        SimpleNamespace(
+            role=role,
+            model=f"provider/model-{index}",
+            client=FakeClient(index, role),
+        )
+        for index, role in enumerate(AGENT_ROLES)
+    ]
 
     monkeypatch.setattr(adapter, "build_model_council", lambda: tuple(agents))
     result = adapter.verify_model_council()
     assert len(calls) == 8
+    assert [call[0] for call in calls] == list(AGENT_ROLES)
     assert len(result) == 8
     assert all(item["ok"] is True for item in result)
     assert result[0]["provider"] == "provider-0.example"
