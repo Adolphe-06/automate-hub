@@ -30,18 +30,30 @@ It also requires exhausted pagination, complete symbol coverage, and zero
 unclassified activity. Missing categories, incomplete pages, unenumerated
 symbols, unknown activity, or mismatched time ranges make daily PnL unavailable.
 
-This is an auditable contract for the future importer, not cryptographic proof
-that the upstream source data is correct. The importer must mark a category
-complete only after actually fetching and validating its entire applicable
-history. Unsupported or unavailable Binance Demo history must remain
-incomplete. Never set these flags merely to make the PnL calculation pass.
+The new `ledger_evidence.py` module assembles this reconciliation from explicit
+evidence objects rather than accepting a bare set of source booleans:
+
+- every source needs the exact requested time interval;
+- each source must be supported, have exhausted pagination, and have validated
+  its records;
+- duplicate source evidence and mismatched intervals are rejected;
+- historical symbol inventory has its own evidence object and must show both
+  complete inventory and successful import of every discovered symbol;
+- unsupported sources, errors, missing evidence, and unclassified activity
+  keep the final reconciliation incomplete.
+
+This is an auditable contract, not cryptographic proof that upstream data is
+complete or correct. A source adapter must only create positive evidence after
+actually fetching and validating the entire applicable history. Unsupported or
+unavailable Binance Demo history must remain incomplete. Never create evidence
+objects merely to make the PnL calculation pass.
 
 ## Current limitations
 
 - Binance `GET /api/v3/myTrades` is queried for a specified symbol; one call is
   not a complete account-wide ledger.
-- This project has not yet implemented automatic discovery of every symbol or
-  automatic ingestion/reconciliation of all flow categories.
+- The project has not yet implemented automatic discovery of every historical
+  symbol or automatic ingestion/reconciliation of all movement categories.
 - External flows must be supplied in the same quote asset as verified amounts.
 - Raw fills are normalized by `trade_ledger.normalize_spot_trade_fills` using
   decimal arithmetic. The commission amount and its original asset are kept
@@ -54,4 +66,10 @@ incomplete. Never set these flags merely to make the PnL calculation pass.
 
 ## Spot symbol discovery
 
-The current account balance plus Spot exchange metadata can identify active direct `BASE/USDT` pairs for assets that are non-zero now. This is useful for current valuation candidates and a starting point for per-symbol trade imports. It cannot identify a pair whose asset was fully sold before the account snapshot. Therefore this discovery result always reports historical symbol coverage as incomplete; it must never be used alone to set `all_symbols_covered=True` in `LedgerReconciliation`.
+The current account balance plus Spot exchange metadata can identify active
+direct `BASE/USDT` pairs for assets that are non-zero now. This is useful for
+current valuation candidates and a starting point for per-symbol trade imports.
+It cannot identify a pair whose asset was fully sold before the account
+snapshot. Therefore this discovery result always reports historical symbol
+coverage as incomplete; it must never be used alone to set
+`all_symbols_covered=True` in `LedgerReconciliation`.
