@@ -112,3 +112,18 @@ structured-output support.
 features to free public model endpoints. Never send exchange API keys, secrets,
 private account balances, personal information or other confidential data.
 Risk limits and final safety checks remain local and deterministic.
+
+
+## Market-data quality gate
+
+`market_quality.py` checks that a candle series has enough history, strictly
+increasing timestamps, no duplicates or missing intervals, a fully closed latest
+candle and acceptable freshness. The model adapter exposes
+`run_validated_model_debate(...)`, which rejects invalid data before making any
+LLM request and includes a machine-readable quality report in the shared snapshot.
+
+The caller must supply the expected candle interval, current UTC time in
+milliseconds and a strategy-appropriate staleness threshold. These are explicit
+inputs rather than guessed by the engine. A valid data report is necessary but
+not sufficient for a trade; deterministic account/exposure risk checks and
+human approval remain separate gates.
