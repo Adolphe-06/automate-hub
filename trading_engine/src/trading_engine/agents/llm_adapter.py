@@ -274,7 +274,7 @@ class ModelDebateAgent:
         )
         return Revision(
             self.role, proposal.action, self._action(data.get("revised_action")),
-            float(data.get("confidence", -1)),
+            self._confidence(data.get("confidence")),
             self._required_text(data.get("response_to_critique"), "response_to_critique"),
             self._strings(data.get("unresolved_objections"), "unresolved_objections"),
         )
@@ -312,6 +312,7 @@ class ModelDebateAgent:
         value = data.get("risk_veto")
         if not isinstance(value, bool):
             raise ValueError("Risk Guardian must return a boolean risk_veto.")
+        self._required_text(data.get("rationale"), "risk veto rationale")
         return value
 
 
