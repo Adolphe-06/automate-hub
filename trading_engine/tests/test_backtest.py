@@ -82,6 +82,6 @@ def test_backtest_rejects_non_finite_candle_prices(bad):
 def test_backtest_rejects_inconsistent_ohlc():
     data = candles([10, 11, 12, 13, 14])
     last = data[-1]
-    data[-1] = Candle(last.open_time, last.open, last.high, last.close + 5, last.close, last.volume, last.close_time)
+    data[-1] = Candle(last.open_time, last.open, last.close - 0.5, last.low, last.close, last.volume, last.close_time)
     with pytest.raises(ValueError, match="inconsistent"):
         run_backtest(data, BacktestConfig(fast_period=1, slow_period=2))
