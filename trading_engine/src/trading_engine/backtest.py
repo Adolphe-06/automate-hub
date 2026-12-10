@@ -6,9 +6,18 @@ computed from candles strictly before the execution candle.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Sequence
 
 from trading_engine.market_data import Candle
+
+
+def _valid_number(value: object) -> bool:
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(value)
+    )
 
 
 @dataclass(frozen=True)
@@ -20,14 +29,20 @@ class BacktestConfig:
     slippage_bps: float = 5.0
 
     def __post_init__(self) -> None:
-        if self.starting_quote <= 0:
-            raise ValueError("starting_quote must be positive.")
-        if self.fast_period < 1 or self.slow_period <= self.fast_period:
-            raise ValueError("Require 1 <= fast_period < slow_period.")
-        if not 0 <= self.fee_bps < 10_000:
-            raise ValueError("fee_bps must be in [0, 10000).")
-        if not 0 <= self.slippage_bps < 10_000:
-            raise ValueError("slippage_bps must be in [0, 10000).")
+        if not _valid_number(self.starting_quote) or self.starting_quote <= 0:
+            raise ValueError("starting_quote must be a finite positive number.")
+        if (
+            isinstance(self.fast_period, bool)
+            or not isinstance(self.fast_period, int)
+            or isinstance(self.slow_period, bool)
+            or not isinstance(self.slow_period, int)
+            or self.fast_period < 1
+            or self.slow_period <= self.fast_period
+        ):
+            raise ValueError("Require integer periods with 1 <= fast_period < slow_period.")
+        for name, value in (("fee_bps", self.fee_bps), ("slippage_bps", self.slippage_bps)):
+            if not _valid_number(value) or not 0 <= value < 10_000:
+                raise ValueError(f"{name} must be finite and in [0, 10000).")
 
 
 @dataclass(frozen=True)
@@ -57,6 +72,37 @@ def _sma(values: Sequence[float]) -> float:
     return sum(values) / len(values)
 
 
+def _validate_candles(candles: Sequence[Candle]) -> None:
+    previous: Candle | None = None
+    for candle in candles:
+        if not isinstance(candle, Candle):
+            raise TypeError("Backtest requires parsed Candle objects.")
+        prices = (candle.open, candle.high, candle.low, candle.close, candle.volume)
+        if not all(_valid_number(value) for value in prices):
+            raise ValueError("Candle prices and volume must be finite numbers.")
+        if min(candle.open, candle.high, candle.low, candle.close) <= 0:
+            raise ValueError("Candle prices must be positive.")
+        if candle.volume < 0 or candle.high < candle.low:
+            raise ValueError("Candle range or volume is invalid.")
+        if candle.high < max(candle.open, candle.close) or candle.low > min(candle.open, candle.close):
+            raise ValueError("Candle OHLC values are inconsistent.")
+        if (
+            isinstance(candle.open_time, bool)
+            or not isinstance(candle.open_time, int)
+            or isinstance(candle.close_time, bool)
+            or not isinstance(candle.close_time, int)
+            or candle.open_time < 0
+            or candle.close_time <= candle.open_time
+        ):
+            raise ValueError("Candle timestamps are invalid.")
+        if previous is not None and (
+            candle.open_time <= previous.open_time
+            or candle.close_time <= previous.close_time
+        ):
+            raise ValueError("Candles must be strictly chronological.")
+        previous = candle
+
+
 def run_backtest(candles: Sequence[Candle], config: BacktestConfig = BacktestConfig()) -> BacktestResult:
     """Run a simple SMA-regime simulation, buying/selling at the next candle open.
 
@@ -64,13 +110,9 @@ def run_backtest(candles: Sequence[Candle], config: BacktestConfig = BacktestCon
     above the slow SMA. Remaining inventory is liquidated at the final close.
     Fees and adverse slippage are applied to both sides.
     """
+    _validate_candles(candles)
     if len(candles) <= config.slow_period:
         raise ValueError(f"Need more than {config.slow_period} candles.")
-    for previous, current in zip(candles, candles[1:]):
-        if current.open_time <= previous.open_time:
-            raise ValueError("Candles must be strictly chronological.")
-        if current.close_time <= current.open_time:
-            raise ValueError("Candle close_time must be after open_time.")
 
     fee = config.fee_bps / 10_000
     slip = config.slippage_bps / 10_000
@@ -130,9 +172,7 @@ def run_backtest(candles: Sequence[Candle], config: BacktestConfig = BacktestCon
         cash = proceeds
         quantity = 0.0
         equity_curve[-1] = cash
-        # The final liquidation pays exit fees and slippage. Include that
-        # realized drop in drawdown rather than leaving the last mark-to-market
-        # value (which still held the unliquidated asset) as the final risk point.
+        # Include final liquidation fees and slippage in realized drawdown.
         peak = max(peak, cash)
         if peak > 0:
             max_drawdown = max(max_drawdown, (peak - cash) / peak)
