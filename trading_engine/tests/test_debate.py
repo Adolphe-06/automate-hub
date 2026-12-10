@@ -101,6 +101,7 @@ def test_proposal_requires_explicit_thesis_and_invalidation():
 def test_revision_and_critique_models_are_importable():
     assert Revision.__dataclass_fields__["unresolved_objections"].default == ()
 
+
 def test_unresolved_agent_objection_blocks_trade():
     revision = Revision(
         "Bullish Analyst", "BUY", "BUY", 0.6,
@@ -108,8 +109,7 @@ def test_unresolved_agent_objection_blocks_trade():
         ("Volume feed is incomplete.",),
     )
     result = resolve_debate(
-        **empty_inputs(),
-        revisions=[revision],
+        **{**empty_inputs(), "revisions": [revision]},
         tribunal_votes=[vote("judge-a", "BUY"), vote("judge-b", "BUY"), vote("judge-c", "BUY")],
         risk_veto=False,
     )
