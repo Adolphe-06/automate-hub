@@ -73,10 +73,30 @@ pytest
 Les tests utilisent des réponses simulées et ne nécessitent ni clé Binance ni
 clé de fournisseur IA. Les appels IA réels ne sont pas encore configurés.
 
-## Étapes suivantes
+## Cycle de recherche actuellement implémenté
 
-Relier les données historiques validées au même instantané de marché pour les
-huit agents, enregistrer chaque proposition/critique/révision/vote dans un
-journal local, puis évaluer les verdicts sur une période future séparée. Les
-résultats doivent être robustes sur plusieurs régimes de marché avant toute
-discussion d'exécution. La phase actuelle reste Demo et sans ordres.
+Le point d'entrée `research_cycle.run_research_cycle` relie désormais les
+étapes suivantes : récupération bornée des chandeliers Spot Demo, contrôle
+qualité, construction d'un instantané identique pour les huit rôles, débat
+complet, puis archivage SQLite des propositions, critiques, révisions, votes,
+veto, verdict et identité des modèles configurés.
+
+`forward_evaluation.evaluate_audited_decision` permet ensuite de comparer un
+verdict archivé à des chandeliers futurs, lorsque l'horizon est entièrement
+disponible. Le simulateur historique et l'évaluateur différé restent des outils
+de recherche : ils ne démontrent pas une rentabilité future.
+
+## Prochaines étapes
+
+1. Faire passer les nouveaux tests et corriger toute régression.
+2. Choisir et vérifier des modèles réellement disponibles gratuitement, puis
+   configurer prudemment les fournisseurs. Aucun appel IA réel n'est activé
+   tant que les clés et identifiants de modèles ne sont pas configurés.
+3. Exécuter des cycles de recherche limités sur Binance Spot Demo et vérifier
+   les journaux ainsi que les évaluations hors échantillon.
+4. Mesurer les résultats sur plusieurs régimes de marché et périodes jamais
+   utilisées pour régler les stratégies.
+
+La phase actuelle reste strictement Demo, sans endpoint réel et sans méthode
+de placement d'ordres. La PR reste en brouillon jusqu'à la revue et à la
+validation des tests.
