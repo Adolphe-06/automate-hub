@@ -20,7 +20,7 @@ rendement.
 ## Architecture
 
 - `config.py` : configuration et verrouillage Demo.
-- `exchange/binance_spot.py` : lectures publiques, lecture signée des soldes Spot Demo et historique des transactions par paire, ainsi que récupération paginée des chandeliers historiques. Les lectures privées n'exposent pas les clés/signatures dans les erreurs. La liste des transactions est limitée à une paire et ne constitue pas un PnL global du compte.
+- `exchange/binance_spot.py` : lectures publiques, lecture signée des soldes Spot Demo, historique des transactions par paire et pagination bornée par identifiants de transaction. La pagination exige un identifiant de départ connu, refuse les doublons/retours désordonnés et échoue si le plafond est dépassé. Elle ne découvre pas le premier identifiant historique et ne prouve pas la couverture de toutes les paires du compte. Les lectures privées n'exposent pas les clés/signatures dans les erreurs.
 - `market_data.py` et `market_quality.py` : parsing strict et contrôle de
   fraîcheur, ordre chronologique, doublons et trous de données.
 - `indicators.py` : calcul local et reproductible des EMA, RSI, ATR, volumes
