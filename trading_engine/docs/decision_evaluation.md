@@ -23,3 +23,17 @@ This is an outcome-scoring component, not proof of predictive skill. Results
 must be reported with sample size, horizon, fees, slippage and market regime.
 Do not tune prompts or strategies on the same evaluation period and then call
 that period out-of-sample. Use separate development and untouched test periods.
+
+
+## Archived-decision workflow
+
+`research_cycle.run_research_cycle` stores the full debate and the exact
+validated candle snapshot in the local SQLite audit journal. Later,
+`forward_evaluation.evaluate_audited_decision` retrieves the archived action
+and decision timestamp, waits until enough subsequent candles exist, and
+persists the evaluation beside the original run. The evaluation confidence is
+the fraction of tribunal votes matching the archived verdict; it is not a
+calibrated probability.
+
+A run with insufficient future candles remains pending and is not marked as
+evaluated. Each run accepts one final evaluation record in this version.
