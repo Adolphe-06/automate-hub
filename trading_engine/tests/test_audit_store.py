@@ -61,7 +61,7 @@ def test_audit_store_persists_ordered_debate_and_redacts_secrets(tmp_path):
     assert [event["phase"] for event in saved["events"]] == [
         "proposal", "critique", "revision",
         "tribunal_vote", "tribunal_vote", "tribunal_vote", "tribunal_vote",
-        "risk_veto", "verdict",
+        "risk_veto", "deterministic_risk_gate", "verdict",
     ]
     assert saved["verdict"]["action"] == "WAIT"
     assert saved["risk_veto"] is True
