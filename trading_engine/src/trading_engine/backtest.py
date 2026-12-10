@@ -1,0 +1,145 @@
+"""Leakage-aware, long-only historical simulation for closed-candle strategies.
+
+This module never connects to an exchange and never places orders. Signals are
+computed from candles strictly before the execution candle.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Sequence
+
+from trading_engine.market_data import Candle
+
+
+@dataclass(frozen=True)
+class BacktestConfig:
+    starting_quote: float = 10_000.0
+    fast_period: int = 5
+    slow_period: int = 20
+    fee_bps: float = 10.0
+    slippage_bps: float = 5.0
+
+    def __post_init__(self) -> None:
+        if self.starting_quote <= 0:
+            raise ValueError("starting_quote must be positive.")
+        if self.fast_period < 1 or self.slow_period <= self.fast_period:
+            raise ValueError("Require 1 <= fast_period < slow_period.")
+        if not 0 <= self.fee_bps < 10_000:
+            raise ValueError("fee_bps must be in [0, 10000).")
+        if not 0 <= self.slippage_bps < 10_000:
+            raise ValueError("slippage_bps must be in [0, 10000).")
+
+
+@dataclass(frozen=True)
+class SimulatedTrade:
+    entry_time: int
+    exit_time: int
+    entry_price: float
+    exit_price: float
+    quantity: float
+    quote_pnl: float
+    return_fraction: float
+
+
+@dataclass(frozen=True)
+class BacktestResult:
+    starting_quote: float
+    ending_quote: float
+    total_return: float
+    max_drawdown: float
+    win_rate: float
+    trade_count: int
+    trades: tuple[SimulatedTrade, ...]
+    equity_curve: tuple[float, ...]
+
+
+def _sma(values: Sequence[float]) -> float:
+    return sum(values) / len(values)
+
+
+def run_backtest(candles: Sequence[Candle], config: BacktestConfig = BacktestConfig()) -> BacktestResult:
+    """Run a simple SMA-regime simulation, buying/selling at the next candle open.
+
+    A long position is held when the fast SMA of fully closed prior candles is
+    above the slow SMA. Remaining inventory is liquidated at the final close.
+    Fees and adverse slippage are applied to both sides.
+    """
+    if len(candles) <= config.slow_period:
+        raise ValueError(f"Need more than {config.slow_period} candles.")
+    for previous, current in zip(candles, candles[1:]):
+        if current.open_time <= previous.open_time:
+            raise ValueError("Candles must be strictly chronological.")
+        if current.close_time <= current.open_time:
+            raise ValueError("Candle close_time must be after open_time.")
+
+    fee = config.fee_bps / 10_000
+    slip = config.slippage_bps / 10_000
+    cash = config.starting_quote
+    quantity = 0.0
+    entry_price = 0.0
+    entry_time = 0
+    entry_cost = 0.0
+    trades: list[SimulatedTrade] = []
+    equity_curve: list[float] = [cash]
+    peak = cash
+    max_drawdown = 0.0
+
+    for index in range(config.slow_period, len(candles)):
+        # Only candles [0:index] are known when this candle opens.
+        history = candles[:index]
+        fast = _sma([c.close for c in history[-config.fast_period:]])
+        slow = _sma([c.close for c in history[-config.slow_period:]])
+        should_hold = fast > slow
+        candle = candles[index]
+
+        if should_hold and quantity == 0:
+            execution_price = candle.open * (1 + slip)
+            quantity = cash / (execution_price * (1 + fee))
+            entry_cost = quantity * execution_price * (1 + fee)
+            cash = 0.0
+            entry_price = execution_price
+            entry_time = candle.open_time
+        elif not should_hold and quantity > 0:
+            execution_price = candle.open * (1 - slip)
+            proceeds = quantity * execution_price * (1 - fee)
+            pnl = proceeds - entry_cost
+            trades.append(SimulatedTrade(
+                entry_time, candle.open_time, entry_price, execution_price,
+                quantity, pnl, pnl / entry_cost,
+            ))
+            cash = proceeds
+            quantity = 0.0
+            entry_cost = 0.0
+
+        mark_price = candle.close
+        equity = cash + quantity * mark_price
+        equity_curve.append(equity)
+        peak = max(peak, equity)
+        if peak > 0:
+            max_drawdown = max(max_drawdown, (peak - equity) / peak)
+
+    if quantity > 0:
+        last = candles[-1]
+        execution_price = last.close * (1 - slip)
+        proceeds = quantity * execution_price * (1 - fee)
+        pnl = proceeds - entry_cost
+        trades.append(SimulatedTrade(
+            entry_time, last.close_time, entry_price, execution_price,
+            quantity, pnl, pnl / entry_cost,
+        ))
+        cash = proceeds
+        quantity = 0.0
+        equity_curve[-1] = cash
+
+    wins = sum(trade.quote_pnl > 0 for trade in trades)
+    ending = cash
+    return BacktestResult(
+        starting_quote=config.starting_quote,
+        ending_quote=ending,
+        total_return=(ending / config.starting_quote) - 1,
+        max_drawdown=max_drawdown,
+        win_rate=(wins / len(trades)) if trades else 0.0,
+        trade_count=len(trades),
+        trades=tuple(trades),
+        equity_curve=tuple(equity_curve),
+    )
