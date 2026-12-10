@@ -30,6 +30,7 @@ rendement.
 - `agents/llm_adapter.py` : adaptateur compatible OpenAI, routage par rôle,
   budget partagé et validation JSON. Aucun fournisseur n'est appelé tant que
   les clés et modèles ne sont pas configurés.
+- `audit_store.py` : journal SQLite local des propositions, critiques, révisions, votes, veto et verdicts, avec masquage des champs sensibles.
 - `risk.py` : contrôles déterministes de taille de position et de perte.
 - `backtest.py` : simulation historique long-only avec frais et glissement.
 - `decision_evaluation.py` : mesure des décisions sur des chandeliers futurs
