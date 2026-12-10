@@ -43,6 +43,11 @@ incomplete. Never set these flags merely to make the PnL calculation pass.
 - This project has not yet implemented automatic discovery of every symbol or
   automatic ingestion/reconciliation of all flow categories.
 - External flows must be supplied in the same quote asset as verified amounts.
+- Raw fills are normalized by `trade_ledger.normalize_spot_trade_fills` using
+  decimal arithmetic. The commission amount and its original asset are kept
+  separately. A commission paid in BNB or another non-USDT asset cannot be
+  subtracted accurately from USDT PnL until it is valued using an appropriate
+  historical price; no current-price or 1:1 assumption is allowed.
 - The module does not calculate tax lots or realized PnL per individual trade.
 - A successful PnL calculation does not authorize a trade. The deterministic
   risk gate, independent agent tribunal, and human review remain separate.
