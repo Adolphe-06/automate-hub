@@ -51,7 +51,7 @@ def test_rejects_non_chronological_candles():
 
 
 def test_max_drawdown_includes_final_liquidation_costs():
-    data = candles([100, 100, 100, 100, 100, 100])
+    data = candles([100, 100, 100, 110, 120, 100])
     result = run_backtest(data, BacktestConfig(
         starting_quote=1_000, fast_period=1, slow_period=2,
         fee_bps=100, slippage_bps=100,
