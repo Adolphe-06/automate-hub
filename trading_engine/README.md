@@ -30,6 +30,7 @@ rendement.
 - `forward_evaluation.py` : évaluation différée d'un verdict quand les chandeliers futurs sont disponibles, sans fuite de données.
 - `risk.py` : contrôles déterministes de taille de position et de perte.
 - `trade_ledger.py` : normalisation stricte des transactions Spot en Decimal, avec conservation de la devise de commission ; aucune conversion implicite des frais n'est effectuée.
+- `ledger.py` et `ledger_evidence.py` : contrat de couverture du registre financier et assemblage fail-closed des preuves par catégorie, intervalle, pagination et inventaire historique des paires.
 - `exchange/trade_import.py` : import borné par paire depuis des identifiants de départ connus, suivi des échecs et couverture explicitement incomplète au niveau du compte.
 - `exchange/trade_history_store.py` : persistance SQLite des transactions et checkpoints par paire, écriture atomique, reprise et détection des conflits.
 - `exchange/sync_trade_history.py` : synchronisation incrémentale depuis les checkpoints enregistrés ; chaque paire avance uniquement après import et persistance réussis.
@@ -40,7 +41,7 @@ rendement.
 - `docs/open_source_audit.md` : audit initial des projets open source.
 - `docs/agent_debate_protocol.md` : protocole des huit agents.
 - `docs/free_model_matrix.md` : profil initial de huit modèles gratuits, routage OpenRouter + Gemini, quotas et précautions de confidentialité.
-- `docs/historical_simulation.md` et `docs/decision_evaluation.md` : méthodologie de simulation et d'évaluation.
+- `docs/historical_simulation.md`, `docs/decision_evaluation.md` et `docs/daily_pnl_reconciliation.md` : méthodologie de simulation, d'évaluation et de rapprochement financier.
 
 ## Les huit rôles du tribunal
 
@@ -103,6 +104,13 @@ depuis les checkpoints et conserve l'état d'une paire qui échoue. Cette
 synchronisation est limitée aux symboles et curseurs déjà connus : elle ne
 certifie pas l'intégralité de l'historique du compte.
 
+`build_ledger_reconciliation` assemble les preuves de couverture de chaque
+catégorie du registre financier et de l'inventaire historique des paires.
+Une catégorie non prise en charge, non paginée jusqu'au bout, non validée ou
+sans preuve sur l'intervalle exact reste incomplète. Aucun PnL journalier
+complet ne peut être annoncé tant que toutes les catégories nécessaires ne
+sont pas réellement documentées.
+
 `forward_evaluation.evaluate_audited_decision` permet ensuite de comparer un
 verdict archivé à des chandeliers futurs, lorsque l'horizon est entièrement
 disponible. Le simulateur historique et l'évaluateur différé restent des outils
@@ -114,7 +122,7 @@ de recherche : ils ne démontrent pas une rentabilité future.
 2. Construire un inventaire historique fiable des paires et des curseurs de
    départ sans confondre les actifs détenus aujourd'hui avec tout l'historique.
 3. Vérifier la disponibilité des endpoints de mouvements de compte sur Demo
-   avant d'étendre le ledger aux dépôts, retraits, transferts et conversions.
+   avant d'étendre le registre aux dépôts, retraits, transferts et conversions.
 4. Configurer prudemment les fournisseurs IA gratuits, sans envoyer de clés ni
    de données privées dans les prompts.
 5. Mesurer les résultats sur plusieurs régimes de marché et périodes hors
