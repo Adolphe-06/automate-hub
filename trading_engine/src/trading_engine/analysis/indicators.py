@@ -12,7 +12,7 @@ def sma(values: Sequence[float], period: int) -> float:
 
 
 def rsi(values: Sequence[float], period: int = 14) -> float:
-    """Wilder RSI; returns 100 when there are gains but no losses, 50 if flat."""
+    """Window-based RSI; returns 100 with gains only and 50 for a flat window."""
     if period <= 0:
         raise ValueError("period must be positive")
     if len(values) < period + 1:
