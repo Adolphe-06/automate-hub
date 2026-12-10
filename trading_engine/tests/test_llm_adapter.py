@@ -100,3 +100,51 @@ def test_model_settings_require_explicit_model(monkeypatch):
     monkeypatch.delenv("LLM_MODEL", raising=False)
     with pytest.raises(RuntimeError, match="LLM_MODEL"):
         ModelSettings.from_env()
+
+
+def test_client_enforces_per_debate_call_budget(monkeypatch):
+    from trading_engine.agents.llm_adapter import ModelSettings
+
+    calls = []
+    monkeypatch.setattr(
+        "trading_engine.agents.llm_adapter.requests.post",
+        lambda *args, **kwargs: (calls.append(1) or FakeResponse({"ok": True})),
+    )
+    limited = ModelSettings(
+        api_key="test-secret", base_url="https://provider.example/v1",
+        default_model="test/free-model", max_calls_per_debate=1,
+    )
+    client = OpenAICompatibleClient(limited)
+    assert client.complete(model="m", system="s", user="u") == {"ok": True}
+    with pytest.raises(RuntimeError, match="budget exhausted"):
+        client.complete(model="m", system="s", user="u")
+    assert len(calls) == 1
+    assert client.calls_made == 1
+
+
+def test_client_counts_failed_attempt_against_budget(monkeypatch):
+    import requests
+    from trading_engine.agents.llm_adapter import ModelSettings
+
+    def fail(*args, **kwargs):
+        raise requests.Timeout("private request detail")
+
+    monkeypatch.setattr("trading_engine.agents.llm_adapter.requests.post", fail)
+    limited = ModelSettings(
+        api_key="test-secret", base_url="https://provider.example/v1",
+        default_model="test/free-model", max_calls_per_debate=1,
+    )
+    client = OpenAICompatibleClient(limited)
+    with pytest.raises(RuntimeError, match="provider request failed"):
+        client.complete(model="m", system="s", user="u")
+    with pytest.raises(RuntimeError, match="budget exhausted"):
+        client.complete(model="m", system="s", user="u")
+    assert client.calls_made == 1
+
+
+def test_provider_url_requires_https_except_localhost():
+    from trading_engine.agents.llm_adapter import ModelSettings
+
+    with pytest.raises(ValueError, match="HTTPS"):
+        ModelSettings(api_key="x", base_url="http://remote.example/v1", default_model="m")
+    ModelSettings(api_key="x", base_url="http://localhost:11434/v1", default_model="m")
