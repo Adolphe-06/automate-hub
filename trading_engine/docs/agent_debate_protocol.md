@@ -140,3 +140,21 @@ human approval remain separate gates.
 - Provider URLs must use HTTPS (HTTP is permitted only for loopback/local model servers). Credentials and model IDs are required, and URL user-info, query strings and fragments are rejected.
 - The audit journal is local SQLite. Back it up before deleting the working environment; it is not yet a hosted multi-user database.
 - The research cycle is a manual Python entry point, not a continuously running service or a deployed dashboard.
+
+
+## Deterministic feature briefing
+
+The research cycle and validated model-debate entrypoint attach a reproducible
+OHLCV feature block computed locally from the same fully closed candles sent to
+the council. Version `deterministic_ohlcv_v1` currently includes fast/slow EMA,
+EMA spread, RSI, ATR and ATR percentage, latest volume versus the preceding
+volume window, and one-/five-candle returns. Each block records its source
+window and latest candle close timestamp. It is descriptive evidence, not a
+trading signal or a probability of profit.
+
+Agents are instructed to cite exact feature names and supplied values, and to
+separate measurements from interpretation. The feature builder rejects
+unclosed or out-of-order candles and insufficient history. The same snapshot
+object is passed through the orchestrator to all eight roles. The council still
+needs empirical testing with real provider responses before any model quality
+claim is justified.
