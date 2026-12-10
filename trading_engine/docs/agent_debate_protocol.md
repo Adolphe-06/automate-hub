@@ -39,3 +39,30 @@ The multi-agent debate is a core product requirement. The council must expose di
 The Python contracts and verdict resolver exist in agents/debate.py. The provider-neutral orchestration layer now exists in agents/orchestrator.py: it requires exactly eight distinct roles, collects independent proposals before cross-examination, gathers critiques, requests revisions, collects four distinct tribunal votes, and applies the Risk Guardian veto. It returns a structured transcript for auditing.
 
 This is an orchestration framework, not yet eight running LLMs. Test doubles currently verify the debate lifecycle. Next: implement a structured-output model adapter, assign separate model/provider configurations, add bounded retries/timeouts and persistent audit storage. No model API credentials are committed and no live trading or order placement is enabled.
+
+
+## First model adapter milestone
+
+`agents/llm_adapter.py` adds a provider-neutral adapter for services exposing the
+OpenAI-compatible `/chat/completions` contract. It reads credentials from
+environment variables only and returns strictly parsed JSON. Invalid actions,
+malformed fields, provider errors and an invalid Risk Guardian response fail
+closed by raising an error; they do not produce a trade verdict.
+
+Configuration:
+- `LLM_API_KEY`: provider key, stored only in a local environment or hosting secret.
+- `LLM_BASE_URL`: provider API base URL (defaults to OpenRouter's compatible endpoint).
+- `LLM_MODEL`: an explicitly selected model ID from the provider's current catalog.
+- `AGENT_MODEL_MARKET_ANALYST`, `AGENT_MODEL_BULLISH_ANALYST`, etc.: optional
+  per-role model overrides. The shared default is allowed for low-cost smoke tests,
+  but it is not eight independent models.
+- `LLM_TIMEOUT_SECONDS` and `LLM_MAX_TOKENS`: bounded request settings.
+
+A full council currently makes up to 29 model calls per debate (8 proposals,
+8 critique rounds, 8 revisions, 4 tribunal votes and 1 Risk Guardian veto).
+Free quotas are provider-specific and can change; check them before running a
+full debate. Begin with a small test budget and do not assume a free tier is
+unlimited. No key belongs in Git, issue comments or chat.
+
+The adapter does not submit exchange orders. The verdict remains research-only,
+and the existing demo-only and human-approval boundaries remain in force.
