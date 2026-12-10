@@ -279,3 +279,31 @@ def test_provider_settings_require_nonempty_key_and_model():
         ModelSettings(api_key=" ", base_url="https://provider.example/v1", default_model="m")
     with pytest.raises(ValueError, match="API key and model"):
         ModelSettings(api_key="key", base_url="https://provider.example/v1", default_model=" ")
+
+
+def test_builds_council_with_only_per_role_provider_credentials(monkeypatch):
+    from trading_engine.agents.llm_adapter import build_model_council
+
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.setenv("LLM_MAX_CALLS_PER_DEBATE", "29")
+    roles = {
+        "Market Analyst": "MARKET_ANALYST",
+        "Bullish Analyst": "BULLISH_ANALYST",
+        "Bearish Analyst": "BEARISH_ANALYST",
+        "Technical Analyst": "TECHNICAL_ANALYST",
+        "Quant Analyst": "QUANT_ANALYST",
+        "Devil's Advocate": "DEVIL_S_ADVOCATE",
+        "Risk Guardian": "RISK_GUARDIAN",
+        "Chief Judge": "CHIEF_JUDGE",
+    }
+    for index, suffix in enumerate(roles.values()):
+        monkeypatch.setenv(f"AGENT_API_KEY_{suffix}", f"key-{index}")
+        monkeypatch.setenv(f"AGENT_BASE_URL_{suffix}", f"https://provider-{index}.example/v1")
+        monkeypatch.setenv(f"AGENT_MODEL_{suffix}", f"provider-{index}/free-model")
+
+    agents = build_model_council()
+    assert len(agents) == 8
+    assert len({agent.client.settings.base_url for agent in agents}) == 8
+    assert len({agent.model for agent in agents}) == 8
+    assert all(agent.client.budget is agents[0].client.budget for agent in agents)
