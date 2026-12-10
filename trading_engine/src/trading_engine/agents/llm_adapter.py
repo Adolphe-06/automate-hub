@@ -236,7 +236,7 @@ class ModelDebateAgent:
                 raise ValueError(f"Each {field} item must contain field, value and reasoning.")
             path = cls._required_text(item.get("field"), f"{field}.field")
             reasoning = cls._required_text(item.get("reasoning"), f"{field}.reasoning")
-            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*", path):
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*", path):
                 raise ValueError(f"Model evidence path is invalid: {path}.")
             actual: object = snapshot
             for part in path.split("."):
