@@ -58,3 +58,17 @@ class BinanceSpotDemoClient:
         )
         response.raise_for_status()
         return response.json()
+
+    def klines(self, symbol: str, interval: str = "1h", limit: int = 200) -> list:
+        """Fetch public Spot Demo candles; this endpoint is read-only."""
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        response = self.session.get(
+            self._url("/api/v3/klines"),
+            params={"symbol": symbol.upper(), "interval": interval, "limit": limit},
+            timeout=self.timeout,
+        )
+        response.raise_for_status()
+        from trading_engine.market_data import parse_candles
+
+        return parse_candles(response.json())
