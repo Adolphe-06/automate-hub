@@ -1,6 +1,7 @@
 import pytest
 
 from trading_engine.ledger import REQUIRED_LEDGER_SOURCES
+from trading_engine.account_activity_capabilities import AccountActivityCapability, CapabilityStatus
 from trading_engine.ledger_evidence import (
     SourceCoverageEvidence,
     SymbolCoverageEvidence,
@@ -29,6 +30,19 @@ def sources(**overrides):
     return result
 
 
+def verified_capabilities():
+    return tuple(
+        AccountActivityCapability(
+            source=source,
+            status=CapabilityStatus.DEMO_VERIFIED,
+            api_family="Test adapter",
+            endpoint=None,
+            reason="Controlled Demo verification fixture.",
+        )
+        for source in sorted(REQUIRED_LEDGER_SOURCES)
+    )
+
+
 def symbols(**overrides):
     return SymbolCoverageEvidence(
         start_time_ms=START,
@@ -44,9 +58,19 @@ def test_complete_ledger_requires_every_source_and_symbol_evidence():
     result = build_ledger_reconciliation(
         start_time_ms=START, end_time_ms=END,
         source_evidence=sources(), symbol_evidence=symbols(),
+        capabilities=verified_capabilities(),
     )
     assert result.complete is True
     assert result.missing_sources == ()
+
+
+def test_complete_source_records_without_demo_capability_do_not_count():
+    result = build_ledger_reconciliation(
+        start_time_ms=START, end_time_ms=END,
+        source_evidence=sources(), symbol_evidence=symbols(),
+    )
+    assert result.complete is False
+    assert result.missing_sources == tuple(sorted(REQUIRED_LEDGER_SOURCES))
 
 
 def test_missing_source_evidence_fails_closed():
