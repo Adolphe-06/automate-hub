@@ -86,3 +86,25 @@ The empty candle list above is only a shape example, not suitable evidence for a
 trade. A production call must supply validated market data and pass the separate
 deterministic risk checks. The model council is not yet wired to any scheduled
 worker, dashboard, or order executor.
+
+
+### Initial free-provider choice (checked 2026-12-10)
+
+OpenRouter is the initial provider target because it exposes an OpenAI-compatible
+chat-completions API and currently lists multiple $0 model variants. Its free
+variants are currently limited to 20 requests/minute and 50 requests/day; failed
+attempts count toward the daily allowance. With the current 29-call full debate,
+that means at most one full run per day with a limited debugging reserve. This
+is a prototype quota, not a production capacity. Recheck the live limits before
+use because provider quotas and model availability change.
+
+The model catalog currently includes free variants from NVIDIA, Google, Baidu,
+Particle AI, Liquid and others. Assign role-specific model IDs only after
+checking that each model is currently available and returns the required JSON
+reliably. Do not assume all free models have equivalent reasoning quality or
+structured-output support.
+
+**Data policy:** send only public market candles and sanitized technical/statistical
+features to free public model endpoints. Never send exchange API keys, secrets,
+private account balances, personal information or other confidential data.
+Risk limits and final safety checks remain local and deterministic.
