@@ -36,8 +36,8 @@ class FakeSession:
         self.headers = {}
         self.calls = []
 
-    def get(self, url, params=None, timeout=None):
-        self.calls.append({"url": url, "params": params, "timeout": timeout})
+    def get(self, url, params=None, headers=None, timeout=None):
+        self.calls.append({"url": url, "params": params, "headers": headers or {}, "timeout": timeout})
         return FakeResponse(self.responder(params or {}))
 
 
@@ -85,7 +85,6 @@ def signed_client(payload):
     settings = Settings(api_key="demo-public-key", api_secret="demo-secret")
     client = BinanceSpotDemoClient(settings)
     fake_session = FakeSession(lambda params: payload)
-    fake_session.headers.update(client.session.headers)
     client.session = fake_session
     return client
 
@@ -104,7 +103,7 @@ def test_account_read_is_signed_and_omits_zero_balances():
     assert query["signature"] == [expected]
     assert unsigned["omitZeroBalances"] == "true"
     assert unsigned["recvWindow"] == "5000"
-    assert client.session.headers["X-MBX-APIKEY"] == "demo-public-key"
+    assert call["headers"]["X-MBX-APIKEY"] == "demo-public-key"
     assert result["balances"][0]["asset"] == "USDT"
 
 
