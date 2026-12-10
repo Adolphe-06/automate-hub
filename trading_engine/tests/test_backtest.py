@@ -37,7 +37,7 @@ def test_fees_and_slippage_do_not_improve_result():
 
 def test_rejects_too_short_history():
     with pytest.raises(ValueError, match="Need more"):
-        run_backtest(candles([1, 2, 3]), BacktestConfig(fast_period=1, slow_period=3))
+        run_backtest(candles([10, 11, 12]), BacktestConfig(fast_period=1, slow_period=3))
 
 
 def test_rejects_bad_periods():
