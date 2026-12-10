@@ -59,16 +59,95 @@ class BinanceSpotDemoClient:
         response.raise_for_status()
         return response.json()
 
-    def klines(self, symbol: str, interval: str = "1h", limit: int = 200) -> list:
-        """Fetch public Spot Demo candles; this endpoint is read-only."""
+    _KLINE_INTERVALS = {
+        "1s", "1m", "3m", "5m", "15m", "30m",
+        "1h", "2h", "4h", "6h", "8h", "12h",
+        "1d", "3d", "1w", "1M",
+    }
+
+    def klines(
+        self,
+        symbol: str,
+        interval: str = "1h",
+        limit: int = 200,
+        start_time: int | None = None,
+        end_time: int | None = None,
+    ) -> list:
+        """Fetch one page of public Spot Demo candles (read-only).
+
+        Timestamps are Unix milliseconds, as required by Binance REST.
+        The caller can bound historical requests with start_time/end_time.
+        """
+        if interval not in self._KLINE_INTERVALS:
+            raise ValueError("Unsupported Binance kline interval.")
         if not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
+        if start_time is not None and start_time < 0:
+            raise ValueError("start_time must be a non-negative millisecond timestamp.")
+        if end_time is not None and end_time < 0:
+            raise ValueError("end_time must be a non-negative millisecond timestamp.")
+        if start_time is not None and end_time is not None and start_time > end_time:
+            raise ValueError("start_time must be less than or equal to end_time.")
+
+        params = {"symbol": symbol.upper(), "interval": interval, "limit": limit}
+        if start_time is not None:
+            params["startTime"] = start_time
+        if end_time is not None:
+            params["endTime"] = end_time
         response = self.session.get(
-            self._url("/api/v3/klines"),
-            params={"symbol": symbol.upper(), "interval": interval, "limit": limit},
-            timeout=self.timeout,
+            self._url("/api/v3/klines"), params=params, timeout=self.timeout
         )
         response.raise_for_status()
         from trading_engine.market_data import parse_candles
 
         return parse_candles(response.json())
+
+    def historical_klines(
+        self,
+        symbol: str,
+        interval: str,
+        start_time: int,
+        end_time: int,
+        *,
+        max_candles: int = 5000,
+        page_limit: int = 1000,
+    ) -> list:
+        """Fetch a bounded historical candle range, paging without duplicates.
+
+        A hard max_candles cap prevents accidental unbounded downloads. No
+        private credentials or trading permissions are used by this endpoint.
+        """
+        if start_time < 0 or end_time < start_time:
+            raise ValueError("A valid non-negative start_time/end_time range is required.")
+        if not 1 <= max_candles <= 50_000:
+            raise ValueError("max_candles must be between 1 and 50000.")
+        if not 1 <= page_limit <= 1000:
+            raise ValueError("page_limit must be between 1 and 1000.")
+        if interval not in self._KLINE_INTERVALS:
+            raise ValueError("Unsupported Binance kline interval.")
+
+        candles = []
+        cursor = start_time
+        while cursor <= end_time and len(candles) < max_candles:
+            page = self.klines(
+                symbol=symbol,
+                interval=interval,
+                limit=min(page_limit, max_candles - len(candles)),
+                start_time=cursor,
+                end_time=end_time,
+            )
+            if not page:
+                break
+            new_page = [item for item in page if item.open_time >= cursor and item.open_time <= end_time]
+            if not new_page:
+                break
+            if candles and new_page[0].open_time <= candles[-1].open_time:
+                raise RuntimeError("Binance returned non-advancing historical candle data.")
+            candles.extend(new_page)
+            if len(page) < min(page_limit, max_candles - (len(candles) - len(new_page))):
+                break
+            next_cursor = new_page[-1].close_time + 1
+            if next_cursor <= cursor:
+                raise RuntimeError("Historical candle pagination did not advance.")
+            cursor = next_cursor
+        return candles
