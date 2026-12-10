@@ -5,8 +5,7 @@ import json
 import sqlite3
 from decimal import Decimal
 from pathlib import Path
-from typing import Iterable
-
+from trading_engine.ledger import REQUIRED_LEDGER_SOURCES
 from trading_engine.account_activity import (
     AccountActivityBatch,
     AccountActivityRecord,
@@ -108,6 +107,8 @@ class AccountActivityStore:
     def initialize_source(self, source: str, starting_cursor: str) -> str:
         """Register a trusted provider cursor without overwriting an existing one."""
         source = _required_text(source, "source")
+        if source not in REQUIRED_LEDGER_SOURCES:
+            raise ValueError("Unknown account activity source.")
         starting_cursor = _cursor(starting_cursor, "starting_cursor")
         with self._connect() as connection:
             connection.execute(
@@ -123,6 +124,8 @@ class AccountActivityStore:
 
     def get_next_cursor(self, source: str) -> str | None:
         source = _required_text(source, "source")
+        if source not in REQUIRED_LEDGER_SOURCES:
+            raise ValueError("Unknown account activity source.")
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT next_cursor FROM account_activity_checkpoints WHERE source = ?",
@@ -164,6 +167,8 @@ class AccountActivityStore:
             raise ValueError("batch must be an AccountActivityBatch.")
         expected_cursor = _cursor(expected_cursor, "expected_cursor")
         next_cursor = _cursor(next_cursor, "next_cursor")
+        if next_cursor == expected_cursor:
+            raise ValueError("next_cursor must advance beyond expected_cursor.")
         fingerprint = self._fingerprint(batch, next_cursor)
 
         with self._connect() as connection:
