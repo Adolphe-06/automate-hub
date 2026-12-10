@@ -1,5 +1,6 @@
 """Validated OHLCV market data types and Binance candle parsing."""
 from dataclasses import dataclass
+import math
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,13 @@ def parse_candles(rows: list[list]) -> list[Candle]:
             volume=float(row[5]),
             close_time=int(row[6]),
         )
+        numeric_values = (
+            candle.open, candle.high, candle.low, candle.close, candle.volume
+        )
+        if not all(math.isfinite(value) for value in numeric_values):
+            raise ValueError("Candle prices and volume must be finite numbers.")
+        if candle.open_time < 0 or candle.close_time < candle.open_time:
+            raise ValueError("Candle timestamps are invalid.")
         if min(candle.open, candle.high, candle.low, candle.close) <= 0:
             raise ValueError("Candle prices must be positive.")
         if candle.volume < 0 or candle.high < candle.low:
