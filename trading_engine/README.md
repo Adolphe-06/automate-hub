@@ -31,6 +31,7 @@ rendement.
 - `risk.py` : contrôles déterministes de taille de position et de perte.
 - `trade_ledger.py` : normalisation stricte des transactions Spot en Decimal, avec conservation de la devise de commission ; aucune conversion implicite des frais n'est effectuée.
 - `ledger.py`, `ledger_evidence.py` et `account_activity_capabilities.py` : contrat de couverture, registre explicite des capacités API et assemblage fail-closed. Une catégorie ne compte que si sa capacité est vérifiée sur Demo et si les preuves couvrent l'intervalle exact, toutes les pages et l'inventaire historique des paires.
+- `account_activity.py` : format canonique des mouvements de compte, normalisation Decimal, conservation des événements inconnus et blocage du rapprochement en présence d'activités non classifiées. Ce module ne suppose pas le format des réponses SAPI et n'appelle aucun endpoint.
 - `exchange/trade_import.py` : import borné par paire depuis des identifiants de départ connus, suivi des échecs et couverture explicitement incomplète au niveau du compte.
 - `exchange/trade_history_store.py` : persistance SQLite des transactions et checkpoints par paire, écriture atomique, reprise et détection des conflits.
 - `exchange/sync_trade_history.py` : synchronisation incrémentale depuis les checkpoints enregistrés ; chaque paire avance uniquement après import et persistance réussis.
@@ -108,7 +109,9 @@ certifie pas l'intégralité de l'historique du compte.
 catégorie du registre financier et de l'inventaire historique des paires. Il
 exige aussi une capacité explicitement vérifiée sur Demo : les capacités SAPI
 non testées restent bloquantes, même si des objets de preuve sont fournis.
-Voir `docs/account_activity_capabilities.md` pour l'état actuel et le protocole
+Voir `docs/account_activity_capabilities.md` pour l'état des capacités API,
+et `docs/account_activity_normalization.md` pour le format canonique des mouvements.
+Le protocole
 de vérification sans opération de retrait, transfert ou trading.
 Une catégorie non prise en charge, non paginée jusqu'au bout, non validée ou
 sans preuve sur l'intervalle exact reste incomplète. Aucun PnL journalier
