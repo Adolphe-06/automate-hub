@@ -9,6 +9,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 from typing import Mapping, Sequence
 
 import requests
@@ -40,6 +41,17 @@ class ModelSettings:
     default_model: str
     timeout_seconds: float = 25.0
     max_tokens: int = 900
+    max_calls_per_debate: int = 29
+
+    def __post_init__(self) -> None:
+        parsed = urlsplit(self.base_url)
+        local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        if parsed.scheme != "https" and not local_http:
+            raise ValueError("Provider URL must use HTTPS (HTTP is allowed only for localhost).")
+        if not parsed.netloc or not parsed.path == parsed.path.rstrip("/"):
+            raise ValueError("Provider base URL is invalid.")
+        if self.timeout_seconds <= 0 or self.max_tokens <= 0 or self.max_calls_per_debate <= 0:
+            raise ValueError("Timeout, token limit and call budget must be positive.")
 
     @classmethod
     def from_env(cls) -> "ModelSettings":
@@ -56,6 +68,7 @@ class ModelSettings:
             default_model=model,
             timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "25")),
             max_tokens=int(os.getenv("LLM_MAX_TOKENS", "900")),
+            max_calls_per_debate=int(os.getenv("LLM_MAX_CALLS_PER_DEBATE", "29")),
         )
 
     def model_for(self, role: str) -> str:
@@ -67,10 +80,15 @@ class OpenAICompatibleClient:
 
     def __init__(self, settings: ModelSettings):
         self.settings = settings
+        self.calls_made = 0
 
     def complete(self, *, model: str, system: str, user: str) -> Mapping[str, object]:
         if not model:
             raise ValueError("A model ID is required.")
+        if self.calls_made >= self.settings.max_calls_per_debate:
+            raise RuntimeError("Model call budget exhausted; debate stopped without a verdict.")
+        # Count attempts, including failed requests: providers may bill or quota them.
+        self.calls_made += 1
         url = f"{self.settings.base_url}/chat/completions"
         headers = {
             "Authorization": f"Bearer {self.settings.api_key}",
