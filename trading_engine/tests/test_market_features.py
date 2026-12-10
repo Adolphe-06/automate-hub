@@ -39,6 +39,8 @@ def test_rsi_uses_wilder_smoothing_after_initial_average():
     result = _rsi([10, 11, 10, 11, 12], 2)
     average_gain = ((0.5 * 1) + 1) / 2
     average_loss = ((0.5 * 1) + 0) / 2
+    average_gain = ((average_gain * 1) + 1) / 2
+    average_loss = (average_loss * 1) / 2
     expected = 100 - (100 / (1 + average_gain / average_loss))
     assert result == pytest.approx(expected)
 
@@ -90,7 +92,7 @@ def test_features_reject_non_finite_direct_candle_values(bad_value):
 def test_features_reject_inconsistent_direct_candle_ohlc():
     candles = sample_candles()
     last = candles[-1]
-    candles[-1] = Candle(last.open_time, last.open, last.low - 1, last.low,
+    candles[-1] = Candle(last.open_time, last.open, last.high, last.close,
                         last.close, last.volume, last.close_time)
     with pytest.raises(ValueError, match="inconsistent"):
         build_market_features(candles, now_ms=41 * 60_000)
