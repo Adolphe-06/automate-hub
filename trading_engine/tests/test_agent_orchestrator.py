@@ -134,3 +134,98 @@ def test_agents_receive_isolated_copies_of_the_same_market_snapshot():
     )
     assert len(observed) == 8
     assert all(value == "original" for _, value in observed)
+
+
+
+def _unopposed_buy_council(observed_snapshots=None, failing_role=None):
+    class UnopposedAgent(FakeAgent):
+        def propose(self, market_snapshot):
+            if observed_snapshots is not None:
+                observed_snapshots.append(dict(market_snapshot))
+            action = "BUY" if self.role == "Bullish Analyst" else "WAIT"
+            return Proposal(
+                self.role, action, 0.8, "Test proposal.", ("test evidence",),
+                "The supplied evidence changes.",
+            )
+
+        def critique(self, market_snapshot, proposals):
+            return ()
+
+        def revise(self, market_snapshot, proposal, critiques):
+            return Revision(
+                self.role, proposal.action, proposal.action, 0.8,
+                "No objection was raised in this test.", (),
+            )
+
+        def vote(self, market_snapshot, proposals, critiques, revisions):
+            return TribunalVote(self.role, "BUY", "Test tribunal supports BUY.")
+
+        def risk_veto(self, market_snapshot, proposals, critiques, revisions):
+            if self.role == failing_role:
+                raise RuntimeError("simulated Risk Guardian outage")
+            return False
+
+    return [UnopposedAgent(role) for role in ROLES]
+
+
+def test_unanimous_buy_is_blocked_without_independent_risk_context():
+    transcript = run_debate(
+        agents=_unopposed_buy_council(),
+        market_snapshot={"symbol": "BTCUSDT"},
+    )
+    assert transcript.verdict.action == "WAIT"
+    assert transcript.verdict.approved is False
+    assert "Missing independent account-risk context" in transcript.verdict.reason
+    assert transcript.deterministic_risk_approved is False
+
+
+def test_deterministic_risk_gate_can_approve_but_does_not_enable_execution():
+    from trading_engine.risk import RiskLimits
+
+    transcript = run_debate(
+        agents=_unopposed_buy_council(),
+        market_snapshot={"symbol": "BTCUSDT"},
+        risk_context={
+            "equity_quote": 1000.0,
+            "proposed_quote": 10.0,
+            "daily_pnl_quote": -5.0,
+        },
+        risk_limits=RiskLimits(
+            max_position_fraction=0.02,
+            max_daily_loss_fraction=0.03,
+        ),
+    )
+    assert transcript.verdict.action == "BUY"
+    assert transcript.verdict.approved is True
+    assert transcript.deterministic_risk_approved is True
+    assert "human approval" in transcript.deterministic_risk_reason
+
+
+def test_risk_context_is_not_shared_with_any_ai_agent():
+    observed = []
+    run_debate(
+        agents=_unopposed_buy_council(observed_snapshots=observed),
+        market_snapshot={"symbol": "BTCUSDT"},
+        risk_context={
+            "equity_quote": 1000.0,
+            "proposed_quote": 10.0,
+            "daily_pnl_quote": 0.0,
+        },
+    )
+    assert len(observed) == 8
+    assert all("equity_quote" not in snapshot for snapshot in observed)
+
+
+def test_risk_guardian_provider_failure_aborts_without_verdict():
+    import pytest
+
+    with pytest.raises(RuntimeError, match="simulated Risk Guardian outage"):
+        run_debate(
+            agents=_unopposed_buy_council(failing_role="Risk Guardian"),
+            market_snapshot={"symbol": "BTCUSDT"},
+            risk_context={
+                "equity_quote": 1000.0,
+                "proposed_quote": 10.0,
+                "daily_pnl_quote": 0.0,
+            },
+        )
