@@ -116,3 +116,33 @@ def test_unresolved_agent_objection_blocks_trade():
     assert result.action == "WAIT"
     assert result.approved is False
     assert "Volume feed is incomplete." in result.dissent
+
+
+def test_proposal_rejects_boolean_and_nonfinite_confidence():
+    import math
+    for confidence in (True, False, math.nan, math.inf, -0.1, 1.1):
+        try:
+            Proposal("Bullish Analyst", "BUY", confidence, "thesis", (), "invalidation")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Invalid confidence accepted: {confidence!r}")
+
+
+def test_revision_rejects_boolean_confidence():
+    try:
+        Revision("Bullish Analyst", "BUY", "WAIT", True, "I considered the critique.", ())
+    except ValueError as exc:
+        assert "confidence" in str(exc)
+    else:
+        raise AssertionError("Boolean confidence must be rejected")
+
+
+def test_vote_rejects_empty_rationale_and_invalid_action():
+    for action, rationale in (("BUY", " "), ("SELL", "not an allowed action")):
+        try:
+            TribunalVote("Chief Judge", action, rationale)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Invalid tribunal vote must be rejected")
