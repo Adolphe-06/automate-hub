@@ -84,6 +84,9 @@ def resolve_debate(*, proposals: list[Proposal], critiques: list[Critique],
             tuple(v.rationale for v in tribunal_votes), len(proposals), len(critiques), len(revisions))
     critical = tuple(risk for vote in tribunal_votes for risk in vote.unresolved_critical_risks)
     critical += tuple(c.objection for c in critiques if c.severity == "critical")
+    critical += tuple(
+        objection for revision in revisions for objection in revision.unresolved_objections
+    )
     if critical:
         return DebateVerdict("WAIT", False, "Unresolved critical objections remain.",
             critical, len(proposals), len(critiques), len(revisions))
