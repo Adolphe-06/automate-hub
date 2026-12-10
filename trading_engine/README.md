@@ -62,6 +62,22 @@ peut opposer un veto. Un désaccord critique non résolu bloque toute propositio
 et impose `WAIT`. Huit rôles ne signifient pas huit modèles indépendants :
 cette indépendance dépendra réellement des fournisseurs et modèles configurés.
 
+## Vérification des fournisseurs IA
+
+Après avoir configuré les variables de modèle et les clés privées dans ton
+environnement local, installe le paquet puis lance :
+
+```bash
+pip install -e .
+trading-engine-check-models
+```
+
+Ce contrôle effectue une seule requête JSON par agent (huit requêtes au total).
+Il vérifie les huit endpoints sans récupérer de données Binance et sans placer
+d'ordre. Il consomme donc une partie des quotas gratuits : ne le relance pas
+inutilement. Le détail des modèles et les limites connues se trouve dans
+`docs/free_model_matrix.md`.
+
 ## Installation et tests
 
 Python 3.11 ou supérieur.
