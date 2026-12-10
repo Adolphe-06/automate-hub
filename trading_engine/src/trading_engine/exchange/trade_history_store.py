@@ -112,11 +112,17 @@ class SpotTradeHistoryStore:
             raise ValueError("expected_start_id must be a non-negative integer.")
         if not isinstance(fills, tuple):
             raise ValueError("fills must be a tuple of normalized SpotTradeFill.")
+        seen_ids: set[int] = set()
+        previous_id = -1
         for fill in fills:
             if not isinstance(fill, SpotTradeFill) or fill.symbol != symbol:
                 raise ValueError("Every fill must be a normalized fill for this symbol.")
             if fill.trade_id < expected_start_id:
                 raise ValueError("A fill precedes the expected starting ID.")
+            if fill.trade_id in seen_ids or fill.trade_id <= previous_id:
+                raise ValueError("Trade IDs in a batch must be unique and increasing.")
+            seen_ids.add(fill.trade_id)
+            previous_id = fill.trade_id
 
         with self._connect() as connection:
             row = connection.execute(
