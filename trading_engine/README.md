@@ -24,6 +24,8 @@ rendement.
   récupération paginée des chandeliers historiques.
 - `market_data.py` et `market_quality.py` : parsing strict et contrôle de
   fraîcheur, ordre chronologique, doublons et trous de données.
+- `indicators.py` : calcul local et reproductible des EMA, RSI, ATR, volumes
+  relatifs et rendements à partir de chandeliers clôturés.
 - `agents/debate.py` et `agents/orchestrator.py` : protocole de débat
   contradictoire à huit rôles, révisions, votes, veto du Risk Guardian et verdict
   auditable.
