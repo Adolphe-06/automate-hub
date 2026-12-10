@@ -53,9 +53,10 @@ Configuration:
 - `LLM_API_KEY`: provider key, stored only in a local environment or hosting secret.
 - `LLM_BASE_URL`: provider API base URL (defaults to OpenRouter's compatible endpoint).
 - `LLM_MODEL`: an explicitly selected model ID from the provider's current catalog.
-- `AGENT_MODEL_MARKET_ANALYST`, `AGENT_MODEL_BULLISH_ANALYST`, etc.: optional
-  per-role model overrides. The shared default is allowed for low-cost smoke tests,
-  but it is not eight independent models.
+- `AGENT_API_KEY_<ROLE>`, `AGENT_BASE_URL_<ROLE>` and `AGENT_MODEL_<ROLE>`:
+  optional per-role provider credentials, endpoint and model overrides. For example,
+  `AGENT_BASE_URL_BEARISH_ANALYST` can route the Bearish Analyst to a different
+  provider. Unset values inherit the shared `LLM_*` defaults. Never commit real keys.
 - `LLM_TIMEOUT_SECONDS`, `LLM_MAX_TOKENS` and `LLM_MAX_CALLS_PER_DEBATE`: bounded request settings. The client counts failed attempts and refuses to send request 30 by default.
 
 A full council currently makes up to 29 model calls per debate (8 proposals,
@@ -64,6 +65,9 @@ Free quotas are provider-specific and can change; check them before running a
 full debate. Begin with a small test budget and do not assume a free tier is
 unlimited. No key belongs in Git, issue comments or chat.
 
+The adapter enforces `LLM_MAX_CALLS_PER_DEBATE` (29 by default), counts failed
+attempts against the limit, and rejects non-HTTPS provider endpoints except local
+loopback services. A separate client/budget is created for each configured role.
 The adapter does not submit exchange orders. The verdict remains research-only,
 and the existing demo-only and human-approval boundaries remain in force.
 
