@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from decimal import Decimal
 from pathlib import Path
 from trading_engine.ledger import REQUIRED_LEDGER_SOURCES
@@ -61,12 +62,28 @@ class AccountActivityStore:
 
     def __init__(self, database_path: str | Path):
         self.database_path = str(database_path)
-        if self.database_path != ":memory:":
+        self._memory_uri: str | None = None
+        self._memory_anchor: sqlite3.Connection | None = None
+        if self.database_path == ":memory:":
+            # Keep one anchor connection alive so short-lived operation
+            # connections share the same in-memory database.
+            self._memory_uri = (
+                f"file:account_activity_{uuid.uuid4().hex}?mode=memory&cache=shared"
+            )
+            self._memory_anchor = sqlite3.connect(
+                self._memory_uri, uri=True, timeout=10
+            )
+        else:
             Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.database_path, timeout=10)
+        if self._memory_uri is not None:
+            connection = sqlite3.connect(
+                self._memory_uri, uri=True, timeout=10
+            )
+        else:
+            connection = sqlite3.connect(self.database_path, timeout=10)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         return connection
