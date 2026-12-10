@@ -386,6 +386,7 @@ def run_validated_model_debate(
     """Run the council only after deterministic OHLCV integrity checks pass."""
     from dataclasses import asdict, is_dataclass
     from trading_engine.market_quality import validate_candle_series
+    from trading_engine.indicators import build_market_features
 
     report = validate_candle_series(
         candles, expected_interval_ms=expected_interval_ms,
@@ -401,6 +402,7 @@ def run_validated_model_debate(
     ]
     snapshot = dict(market_context)
     snapshot["candles"] = serialized
+    snapshot["indicators"] = build_market_features(candles, now_ms=now_ms)
     snapshot["data_quality"] = {
         "valid": report.valid,
         "candle_count": report.candle_count,
