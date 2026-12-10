@@ -117,3 +117,15 @@ def test_cursor_must_advance_and_source_must_be_known(tmp_path):
         )
     assert store.get_next_cursor(SOURCE) == "c0"
     assert store.count_records() == 0
+
+
+def test_in_memory_database_is_shared_across_store_operations():
+    store = AccountActivityStore(":memory:")
+    assert store.initialize_source(SOURCE, "memory-start") == "memory-start"
+    store.commit_page(
+        make_batch(), expected_cursor="memory-start", next_cursor="memory-next"
+    )
+    assert store.get_next_cursor(SOURCE) == "memory-next"
+    assert store.count_records(SOURCE) == 1
+    assert store.count_pages(SOURCE) == 1
+    assert store.list_records(source=SOURCE)[0].event_id == "dep-1"
