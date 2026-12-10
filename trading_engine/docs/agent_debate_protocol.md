@@ -66,3 +66,23 @@ unlimited. No key belongs in Git, issue comments or chat.
 
 The adapter does not submit exchange orders. The verdict remains research-only,
 and the existing demo-only and human-approval boundaries remain in force.
+
+
+Example entry point (after installing the package and setting environment variables):
+
+```python
+from trading_engine.agents.llm_adapter import run_model_debate
+
+transcript = run_model_debate({
+    "symbol": "BTCUSDT",
+    "timeframe": "1h",
+    "candles": [],  # supply validated, timestamped market data here
+    "indicators": {},
+})
+print(transcript.verdict.action, transcript.verdict.reason)
+```
+
+The empty candle list above is only a shape example, not suitable evidence for a
+trade. A production call must supply validated market data and pass the separate
+deterministic risk checks. The model council is not yet wired to any scheduled
+worker, dashboard, or order executor.
