@@ -10,6 +10,8 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Mapping, Protocol, Sequence
 
+from trading_engine.risk import RiskLimits, evaluate_proposed_position
+
 from trading_engine.agents.debate import (
     AGENT_ROLES,
     Critique,
@@ -64,6 +66,8 @@ class DebateTranscript:
     revisions: tuple[Revision, ...]
     tribunal_votes: tuple[TribunalVote, ...]
     risk_veto: bool
+    deterministic_risk_approved: bool
+    deterministic_risk_reason: str
     verdict: DebateVerdict
 
 
@@ -76,6 +80,8 @@ def run_debate(
     *,
     agents: Sequence[DebateAgent],
     market_snapshot: Mapping[str, object],
+    risk_context: Mapping[str, object] | None = None,
+    risk_limits: RiskLimits | None = None,
 ) -> DebateTranscript:
     """Run one complete debate. Any malformed agent response fails closed."""
     by_role: dict[str, DebateAgent] = {}
@@ -148,11 +154,47 @@ def run_debate(
         tribunal_votes=list(votes),
         risk_veto=veto,
     )
+
+    # Independent local gate: model consensus can never replace account-risk checks.
+    deterministic_approved = True
+    deterministic_reason = "No BUY decision requiring position sizing."
+    if verdict.approved and verdict.action == "BUY":
+        if risk_context is None or risk_limits is None:
+            deterministic_approved = False
+            deterministic_reason = (
+                "Missing independent account-risk context or configured risk limits."
+            )
+        else:
+            try:
+                decision = evaluate_proposed_position(
+                    equity_quote=risk_context.get("equity_quote"),
+                    proposed_quote=risk_context.get("proposed_quote"),
+                    daily_pnl_quote=risk_context.get("daily_pnl_quote"),
+                    limits=risk_limits,
+                )
+                deterministic_approved = decision.approved
+                deterministic_reason = decision.reason
+            except (AttributeError, TypeError, ValueError) as exc:
+                deterministic_approved = False
+                deterministic_reason = f"Invalid independent risk context: {exc}"
+        if not deterministic_approved:
+            verdict = DebateVerdict(
+                action="WAIT",
+                approved=False,
+                reason=f"Deterministic risk gate blocked BUY: {deterministic_reason}",
+                dissent=verdict.dissent + (deterministic_reason,),
+                proposal_count=verdict.proposal_count,
+                critique_count=verdict.critique_count,
+                revision_count=verdict.revision_count,
+            )
+
     return DebateTranscript(
         proposals=proposals,
         critiques=critique_tuple,
         revisions=revision_tuple,
         tribunal_votes=votes,
         risk_veto=veto,
+        deterministic_risk_approved=deterministic_approved,
+        deterministic_risk_reason=deterministic_reason,
         verdict=verdict,
     )
