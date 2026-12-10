@@ -15,6 +15,7 @@ from trading_engine.audit_store import DebateAuditStore
 from trading_engine.indicators import build_market_features
 from trading_engine.exchange.binance_spot import BinanceSpotDemoClient
 from trading_engine.market_quality import DataQualityReport, validate_candle_series
+from trading_engine.risk import RiskLimits
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,8 @@ def run_research_cycle(
     max_candles: int = 500,
     market_context: Mapping[str, object] | None = None,
     settings: ModelSettings | None = None,
+    risk_context: Mapping[str, object] | None = None,
+    risk_limits: RiskLimits | None = None,
 ) -> ResearchCycleResult:
     """Fetch a bounded historical window and run exactly one eight-agent debate.
 
@@ -105,6 +108,8 @@ def run_research_cycle(
     transcript: DebateTranscript = run_debate(
         agents=agents,
         market_snapshot=snapshot,
+        risk_context=risk_context,
+        risk_limits=risk_limits,
     )
     agent_metadata: dict[str, dict[str, str]] = {}
     for agent in agents:
