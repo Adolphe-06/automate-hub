@@ -39,7 +39,7 @@ def evaluate_proposed_position(
         return RiskDecision(False, "Account equity must be positive.")
     if proposed_quote <= 0:
         return RiskDecision(False, "Proposed position must be positive.")
-    if daily_pnl_quote < -(equity_quote * limits.max_daily_loss_fraction):
+    if daily_pnl_quote <= -(equity_quote * limits.max_daily_loss_fraction):
         return RiskDecision(False, "Daily loss limit has been reached.")
     if proposed_quote > equity_quote * limits.max_position_fraction:
         return RiskDecision(False, "Proposed position exceeds the position-size limit.")
