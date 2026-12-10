@@ -30,10 +30,11 @@ class FakeAgent:
 
     def revise(self, market_snapshot, proposal, critiques):
         revised = "WAIT" if critiques else proposal.action
+        unresolved = tuple(c.objection for c in critiques)
         return Revision(
             self.role, proposal.action, revised, 0.6,
             "I considered the available objections and state my revised position.",
-            tuple(c.objection for c in critiques),
+            unresolved,
         )
 
     def vote(self, market_snapshot, proposals, critiques, revisions):
@@ -60,8 +61,10 @@ def test_orchestrator_runs_eight_roles_and_records_full_debate():
     assert len(transcript.critiques) == 1
     assert len(transcript.revisions) == 8
     assert len(transcript.tribunal_votes) == 4
-    assert transcript.verdict.action == "BUY"
-    assert transcript.verdict.approved is True
+    # A criticism explicitly left unresolved must block an otherwise positive vote.
+    assert transcript.verdict.action == "WAIT"
+    assert transcript.verdict.approved is False
+    assert "unresolved" in transcript.verdict.reason.lower()
 
 
 def test_risk_guardian_veto_overrides_unanimous_tribunal():
