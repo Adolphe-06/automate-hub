@@ -11,6 +11,11 @@ from dataclasses import dataclass
 from typing import Iterable
 
 from trading_engine.ledger import LedgerReconciliation, REQUIRED_LEDGER_SOURCES
+from trading_engine.account_activity_capabilities import (
+    AccountActivityCapability,
+    default_account_activity_capabilities,
+    demo_verified_sources,
+)
 
 
 @dataclass(frozen=True)
@@ -99,6 +104,7 @@ def build_ledger_reconciliation(
     source_evidence: Iterable[SourceCoverageEvidence],
     symbol_evidence: SymbolCoverageEvidence,
     unclassified_activity_count: int = 0,
+    capabilities: tuple[AccountActivityCapability, ...] | None = None,
 ) -> LedgerReconciliation:
     """Build fail-closed reconciliation from explicit per-source evidence."""
     if isinstance(start_time_ms, bool) or not isinstance(start_time_ms, int) or start_time_ms < 0:
@@ -114,6 +120,11 @@ def build_ledger_reconciliation(
             or unclassified_activity_count < 0):
         raise ValueError("unclassified_activity_count must be a non-negative integer.")
 
+    selected_capabilities = (
+        default_account_activity_capabilities() if capabilities is None else capabilities
+    )
+    verified_sources = demo_verified_sources(selected_capabilities)
+
     evidence_by_source: dict[str, SourceCoverageEvidence] = {}
     for evidence in source_evidence:
         if not isinstance(evidence, SourceCoverageEvidence):
@@ -125,13 +136,13 @@ def build_ledger_reconciliation(
         evidence_by_source[evidence.source] = evidence
 
     statuses = {
-        source: evidence_by_source[source].complete if source in evidence_by_source else False
+        source: (
+            evidence_by_source[source].complete and source in verified_sources
+            if source in evidence_by_source else False
+        )
         for source in REQUIRED_LEDGER_SOURCES
     }
-    pagination_complete = all(
-        evidence.pages_exhausted and evidence.supported and evidence.error_code is None
-        for evidence in evidence_by_source.values()
-    ) and all(source in evidence_by_source for source in REQUIRED_LEDGER_SOURCES)
+    pagination_complete = all(statuses.values())
     return LedgerReconciliation(
         start_time_ms=start_time_ms,
         end_time_ms=end_time_ms,
