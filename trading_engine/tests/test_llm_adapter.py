@@ -1,0 +1,102 @@
+import json
+
+import pytest
+
+from trading_engine.agents.debate import AGENT_ROLES
+from trading_engine.agents.llm_adapter import (
+    ModelDebateAgent, ModelSettings, OpenAICompatibleClient, build_model_council,
+)
+
+
+class FakeResponse:
+    def __init__(self, content):
+        self.content = content
+        self.status_code = 200
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return {"choices": [{"message": {"content": json.dumps(self.content)}}]}
+
+
+def settings():
+    return ModelSettings(
+        api_key="test-secret", base_url="https://provider.example/v1",
+        default_model="test/free-model",
+    )
+
+
+def test_builds_exactly_eight_distinct_role_agents():
+    agents = build_model_council(settings())
+    assert len(agents) == 8
+    assert {agent.role for agent in agents} == set(AGENT_ROLES)
+    assert all(agent.model == "test/free-model" for agent in agents)
+
+
+def test_role_specific_model_override(monkeypatch):
+    monkeypatch.setenv("AGENT_MODEL_BEARISH_ANALYST", "provider/second-model")
+    agent = build_model_council(settings())[2]
+    assert agent.role == "Bearish Analyst"
+    assert agent.model == "provider/second-model"
+
+
+def test_client_sends_openai_compatible_request_and_parses_json(monkeypatch):
+    seen = {}
+
+    def fake_post(url, **kwargs):
+        seen["url"] = url
+        seen.update(kwargs)
+        return FakeResponse({"action": "WAIT"})
+
+    monkeypatch.setattr("trading_engine.agents.llm_adapter.requests.post", fake_post)
+    result = OpenAICompatibleClient(settings()).complete(
+        model="test/free-model", system="system", user="user",
+    )
+    assert result == {"action": "WAIT"}
+    assert seen["url"] == "https://provider.example/v1/chat/completions"
+    assert seen["headers"]["Authorization"] == "Bearer test-secret"
+    assert seen["json"]["model"] == "test/free-model"
+    assert seen["timeout"] == 25.0
+
+
+def test_agent_rejects_invalid_model_action(monkeypatch):
+    agent = ModelDebateAgent(
+        role="Bullish Analyst",
+        client=OpenAICompatibleClient(settings()),
+        model="test/free-model",
+    )
+    monkeypatch.setattr(
+        agent, "_ask",
+        lambda *args, **kwargs: {
+            "action": "MAYBE", "confidence": 0.5, "thesis": "unclear",
+            "evidence": [], "invalidation": "unknown",
+        },
+    )
+    with pytest.raises(ValueError, match="invalid action"):
+        agent.propose({"symbol": "BTCUSDT"})
+
+
+def test_agent_requires_explicit_boolean_risk_veto(monkeypatch):
+    agent = ModelDebateAgent(
+        role="Risk Guardian",
+        client=OpenAICompatibleClient(settings()),
+        model="test/free-model",
+    )
+    monkeypatch.setattr(agent, "_ask", lambda *args, **kwargs: {"risk_veto": "false"})
+    with pytest.raises(ValueError, match="boolean"):
+        agent.risk_veto({}, [], [], [])
+
+
+def test_model_settings_fail_closed_without_credentials(monkeypatch):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.setenv("LLM_MODEL", "provider/model")
+    with pytest.raises(RuntimeError, match="LLM_API_KEY"):
+        ModelSettings.from_env()
+
+
+def test_model_settings_require_explicit_model(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    with pytest.raises(RuntimeError, match="LLM_MODEL"):
+        ModelSettings.from_env()
