@@ -51,3 +51,7 @@ incomplete. Never set these flags merely to make the PnL calculation pass.
 - The module does not calculate tax lots or realized PnL per individual trade.
 - A successful PnL calculation does not authorize a trade. The deterministic
   risk gate, independent agent tribunal, and human review remain separate.
+
+## Spot symbol discovery
+
+The current account balance plus Spot exchange metadata can identify active direct `BASE/USDT` pairs for assets that are non-zero now. This is useful for current valuation candidates and a starting point for per-symbol trade imports. It cannot identify a pair whose asset was fully sold before the account snapshot. Therefore this discovery result always reports historical symbol coverage as incomplete; it must never be used alone to set `all_symbols_covered=True` in `LedgerReconciliation`.
