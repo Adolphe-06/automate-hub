@@ -66,9 +66,9 @@ class DebateTranscript:
     revisions: tuple[Revision, ...]
     tribunal_votes: tuple[TribunalVote, ...]
     risk_veto: bool
-    deterministic_risk_approved: bool
-    deterministic_risk_reason: str
     verdict: DebateVerdict
+    deterministic_risk_approved: bool = True
+    deterministic_risk_reason: str = "No BUY decision requiring position sizing."
 
 
 def _snapshot_copy(snapshot: Mapping[str, object]) -> Mapping[str, object]:
