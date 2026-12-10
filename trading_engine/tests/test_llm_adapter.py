@@ -161,3 +161,15 @@ def test_each_agent_can_use_a_different_provider(monkeypatch):
     assert bearish.client.settings.base_url == "https://second-provider.example/v1"
     assert agents[0].client.settings.base_url == "https://provider.example/v1"
     assert agents[0].client.settings.api_key == "test-secret"
+
+
+def test_eight_agents_share_one_global_debate_budget():
+    from trading_engine.agents.llm_adapter import CallBudget
+
+    budget = CallBudget(1)
+    first = OpenAICompatibleClient(settings(), budget=budget)
+    second = OpenAICompatibleClient(settings(), budget=budget)
+    first.budget.consume()
+    with pytest.raises(RuntimeError, match="budget exhausted"):
+        second.budget.consume()
+    assert first.calls_made == second.calls_made == 1
