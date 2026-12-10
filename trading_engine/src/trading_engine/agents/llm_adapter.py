@@ -223,24 +223,60 @@ class ModelDebateAgent:
             raise ValueError(f"Model field {field} must be a list of strings.")
         return tuple(item.strip() for item in value if item.strip())
 
+    @classmethod
+    def _evidence(cls, value: object, snapshot: Mapping[str, object], field: str) -> tuple[str, ...]:
+        """Require every evidence item to quote an exact value in the supplied snapshot."""
+        if not isinstance(value, list) or not value:
+            raise ValueError(f"Model field {field} must contain at least one evidence reference.")
+        if len(value) > 12:
+            raise ValueError(f"Model field {field} contains too many evidence references.")
+        verified: list[str] = []
+        for item in value:
+            if not isinstance(item, dict):
+                raise ValueError(f"Each {field} item must contain field, value and reasoning.")
+            path = cls._required_text(item.get("field"), f"{field}.field")
+            reasoning = cls._required_text(item.get("reasoning"), f"{field}.reasoning")
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*", path):
+                raise ValueError(f"Model evidence path is invalid: {path}.")
+            actual: object = snapshot
+            for part in path.split("."):
+                if not isinstance(actual, Mapping) or part not in actual:
+                    raise ValueError(f"Model cited a field absent from market snapshot: {path}.")
+                actual = actual[part]
+            cited = item.get("value")
+            if type(cited) is not type(actual) and not (
+                isinstance(cited, (int, float)) and not isinstance(cited, bool)
+                and isinstance(actual, (int, float)) and not isinstance(actual, bool)
+            ):
+                raise ValueError(f"Model cited a value with the wrong type for {path}.")
+            if cited != actual:
+                raise ValueError(f"Model cited a value that does not match market snapshot: {path}.")
+            rendered = json.dumps(actual, ensure_ascii=False, sort_keys=True, allow_nan=False)
+            verified.append(f"{path}={rendered} — {reasoning}")
+        return tuple(verified)
+
     def propose(self, market_snapshot: Mapping[str, object]) -> Proposal:
         data = self._ask(
             "Submit an independent proposal with action, confidence (0..1), thesis, "
-            "evidence (list of strings), and invalidation.",
+            "evidence (non-empty list of objects: field, value, reasoning), and invalidation. "
+            "Each field must be a dotted path into market_snapshot and value must exactly "
+            "match the supplied value. Never invent a field or value.",
             market_snapshot, {},
         )
         return Proposal(
             self.role, self._action(data.get("action")),
             self._confidence(data.get("confidence")), self._required_text(data.get("thesis"), "thesis"),
-            self._strings(data.get("evidence"), "evidence"),
+            self._evidence(data.get("evidence"), market_snapshot, "evidence"),
             self._required_text(data.get("invalidation"), "invalidation"),
         )
 
     def critique(self, market_snapshot: Mapping[str, object], proposals: Sequence[Proposal]) -> Sequence[Critique]:
         data = self._ask(
             "Cross-examine the other agents. Return critiques: a list of objects with "
-            "target, objection, evidence (list), severity (low/medium/high/critical), "
-            "requires_revision (boolean). Do not target yourself.",
+            "target, objection, evidence (non-empty list of objects: field, value, reasoning), "
+            "severity (low/medium/high/critical), requires_revision (boolean). Each evidence "
+            "field must be a dotted path into market_snapshot and its value must match exactly. "
+            "Do not target yourself or invent evidence.",
             market_snapshot, [p.__dict__ for p in proposals],
         )
         items = data.get("critiques")
@@ -261,7 +297,7 @@ class ModelDebateAgent:
                 raise ValueError("requires_revision must be boolean.")
             result.append(Critique(
                 self.role, target, self._required_text(item.get("objection"), "objection"),
-                self._strings(item.get("evidence"), "critique evidence"),
+                self._evidence(item.get("evidence"), market_snapshot, "critique evidence"),
                 severity, requires,
             ))
         return tuple(result)
