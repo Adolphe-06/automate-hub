@@ -316,3 +316,40 @@ def run_model_debate(
         agents=build_model_council(settings),
         market_snapshot=market_snapshot,
     )
+
+
+def run_validated_model_debate(
+    market_context: Mapping[str, object],
+    candles: Sequence[object],
+    *,
+    expected_interval_ms: int,
+    now_ms: int,
+    max_staleness_ms: int,
+    min_candles: int = 30,
+    settings: ModelSettings | None = None,
+):
+    """Run the council only after deterministic OHLCV integrity checks pass."""
+    from dataclasses import asdict, is_dataclass
+    from trading_engine.market_quality import validate_candle_series
+
+    report = validate_candle_series(
+        candles, expected_interval_ms=expected_interval_ms,
+        now_ms=now_ms, max_staleness_ms=max_staleness_ms,
+        min_candles=min_candles,
+    )
+    if not report.valid:
+        details = "; ".join(report.issues)
+        raise RuntimeError(f"Market data quality gate rejected this debate: {details}")
+    serialized = [
+        asdict(candle) if is_dataclass(candle) else dict(candle)
+        for candle in candles
+    ]
+    snapshot = dict(market_context)
+    snapshot["candles"] = serialized
+    snapshot["data_quality"] = {
+        "valid": report.valid,
+        "candle_count": report.candle_count,
+        "latest_close_time": report.latest_close_time,
+        "issues": list(report.issues),
+    }
+    return run_model_debate(snapshot, settings)
