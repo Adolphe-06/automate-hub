@@ -133,3 +133,16 @@ def test_rejects_non_tuple_fills(tmp_path):
             "BTCUSDT", expected_start_id=10, fills=[fill(10)],
             complete_from_start_id=True,
         )
+
+
+
+def test_rejects_duplicate_or_out_of_order_ids_in_one_batch(tmp_path):
+    store = SpotTradeHistoryStore(tmp_path / "history.sqlite")
+    store.initialize_symbol("BTCUSDT", 10)
+    with pytest.raises(ValueError, match="unique and increasing"):
+        store.commit_symbol_import(
+            "BTCUSDT", expected_start_id=10, fills=(fill(11), fill(10)),
+            complete_from_start_id=True,
+        )
+    assert store.count_fills() == 0
+    assert store.get_next_trade_id("BTCUSDT") == 10
