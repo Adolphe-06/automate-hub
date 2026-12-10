@@ -6,6 +6,7 @@ from the process environment and are never included in errors or transcripts.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -185,6 +186,23 @@ class ModelDebateAgent:
         return value
 
     @staticmethod
+    def _confidence(value: object) -> float:
+        # JSON booleans are Python ints; reject them explicitly. NaN and
+        # infinities are not meaningful confidence values either.
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("Model confidence must be a finite JSON number between 0 and 1.")
+        confidence = float(value)
+        if not math.isfinite(confidence) or not 0.0 <= confidence <= 1.0:
+            raise ValueError("Model confidence must be a finite JSON number between 0 and 1.")
+        return confidence
+
+    @staticmethod
+    def _required_text(value: object, field: str) -> str:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Model field {field} must be a non-empty string.")
+        return value.strip()
+
+    @staticmethod
     def _strings(value: object, field: str) -> tuple[str, ...]:
         if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
             raise ValueError(f"Model field {field} must be a list of strings.")
@@ -198,9 +216,9 @@ class ModelDebateAgent:
         )
         return Proposal(
             self.role, self._action(data.get("action")),
-            float(data.get("confidence", -1)), str(data.get("thesis", "")),
+            self._confidence(data.get("confidence")), self._required_text(data.get("thesis"), "thesis"),
             self._strings(data.get("evidence"), "evidence"),
-            str(data.get("invalidation", "")),
+            self._required_text(data.get("invalidation"), "invalidation"),
         )
 
     def critique(self, market_snapshot: Mapping[str, object], proposals: Sequence[Proposal]) -> Sequence[Critique]:
@@ -227,7 +245,7 @@ class ModelDebateAgent:
             if not isinstance(requires, bool):
                 raise ValueError("requires_revision must be boolean.")
             result.append(Critique(
-                self.role, target, str(item.get("objection", "")),
+                self.role, target, self._required_text(item.get("objection"), "objection"),
                 self._strings(item.get("evidence"), "critique evidence"),
                 severity, requires,
             ))
@@ -244,7 +262,7 @@ class ModelDebateAgent:
         return Revision(
             self.role, proposal.action, self._action(data.get("revised_action")),
             float(data.get("confidence", -1)),
-            str(data.get("response_to_critique", "")),
+            self._required_text(data.get("response_to_critique"), "response_to_critique"),
             self._strings(data.get("unresolved_objections"), "unresolved_objections"),
         )
 
@@ -262,7 +280,7 @@ class ModelDebateAgent:
         )
         return TribunalVote(
             self.role, self._action(data.get("action")),
-            str(data.get("rationale", "")),
+            self._required_text(data.get("rationale"), "rationale"),
             self._strings(data.get("unresolved_critical_risks"), "unresolved_critical_risks"),
         )
 
