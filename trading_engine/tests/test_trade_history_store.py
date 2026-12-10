@@ -43,12 +43,11 @@ def test_replaying_identical_import_is_idempotent(tmp_path):
         "BTCUSDT", expected_start_id=10, fills=(fill(10),),
         complete_from_start_id=True,
     )
-    # Rewind is not silently accepted: the checkpoint must match.
-    with pytest.raises(ValueError, match="Checkpoint changed"):
-        store.commit_symbol_import(
-            "BTCUSDT", expected_start_id=10, fills=(fill(10),),
-            complete_from_start_id=True,
-        )
+    # An exact replay is idempotent and does not duplicate the row.
+    assert store.commit_symbol_import(
+        "BTCUSDT", expected_start_id=10, fills=(fill(10),),
+        complete_from_start_id=True,
+    ) == 11
     assert store.count_fills() == 1
 
 
@@ -59,8 +58,8 @@ def test_conflicting_existing_trade_rolls_back(tmp_path):
         "BTCUSDT", expected_start_id=10, fills=(fill(10),),
         complete_from_start_id=True,
     )
-    # Simulate a duplicate from an overlapping/reconciled import at the same cursor.
-    with pytest.raises(ValueError, match="Checkpoint changed"):
+    # A stale batch with changed content must be rejected.
+    with pytest.raises(ValueError, match="Conflicting or unknown record"):
         store.commit_symbol_import(
             "BTCUSDT", expected_start_id=10, fills=(fill(10, price="101"),),
             complete_from_start_id=True,
