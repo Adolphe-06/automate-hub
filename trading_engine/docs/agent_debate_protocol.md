@@ -38,7 +38,11 @@ The multi-agent debate is a core product requirement. The council must expose di
 ## Implementation status
 The Python contracts and verdict resolver exist in agents/debate.py. The provider-neutral orchestration layer now exists in agents/orchestrator.py: it requires exactly eight distinct roles, collects independent proposals before cross-examination, gathers critiques, requests revisions, collects four distinct tribunal votes, and applies the Risk Guardian veto. It returns a structured transcript for auditing.
 
-This is an orchestration framework, not yet eight running LLMs. Test doubles currently verify the debate lifecycle. Next: implement a structured-output model adapter, assign separate model/provider configurations, add bounded retries/timeouts and persistent audit storage. No model API credentials are committed and no live trading or order placement is enabled.
+The orchestration framework is connected to a provider-neutral structured-output adapter, per-role model/provider configuration, a shared per-debate request budget, and strict response validation. Test doubles verify the debate lifecycle; no live model-provider call has been made because no provider credentials or model IDs are configured. Different roles are not genuinely independent models unless distinct providers/models are explicitly assigned.
+
+The `research_cycle.run_research_cycle` entry point now fetches a bounded historical Spot Demo window, validates candle integrity before any model request, gives the same timestamped snapshot to all eight roles, runs the complete debate, and writes the transcript plus provider/model identities to a local SQLite audit journal. The `forward_evaluation` module later scores an archived verdict against subsequent unseen candles and leaves incomplete horizons pending.
+
+The current branch is still under test and review. No API credentials are committed, no model-provider calls have been made, and no live trading or order placement is enabled.
 
 
 ## First model adapter milestone
@@ -127,3 +131,12 @@ milliseconds and a strategy-appropriate staleness threshold. These are explicit
 inputs rather than guessed by the engine. A valid data report is necessary but
 not sufficient for a trade; deterministic account/exposure risk checks and
 human approval remain separate gates.
+
+
+## Operational safety and current limits
+
+- A complete council may consume up to 29 provider requests. The shared budget counts failed attempts; keep it small during provider verification and never assume free quotas are permanent.
+- Model confidence is validated as a finite numeric value in the interval [0, 1]. Required narrative fields must be non-empty strings; malformed output aborts the cycle rather than being coerced into a decision.
+- Provider URLs must use HTTPS (HTTP is permitted only for loopback/local model servers). Credentials and model IDs are required, and URL user-info, query strings and fragments are rejected.
+- The audit journal is local SQLite. Back it up before deleting the working environment; it is not yet a hosted multi-user database.
+- The research cycle is a manual Python entry point, not a continuously running service or a deployed dashboard.
