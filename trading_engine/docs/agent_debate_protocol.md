@@ -147,14 +147,16 @@ human approval remain separate gates.
 The research cycle and validated model-debate entrypoint attach a reproducible
 OHLCV feature block computed locally from the same fully closed candles sent to
 the council. Version `deterministic_ohlcv_v1` currently includes fast/slow EMA,
-EMA spread, RSI, ATR and ATR percentage, latest volume versus the preceding
-volume window, and one-/five-candle returns. Each block records its source
+EMA spread, Wilder-smoothed RSI (seeded with the initial simple average), ATR
+(simple mean of the latest true-range window) and ATR percentage, latest volume
+versus the preceding volume window, and one-/five-candle returns. Each block records its source
 window and latest candle close timestamp. It is descriptive evidence, not a
 trading signal or a probability of profit.
 
 Agents are instructed to cite exact feature names and supplied values, and to
 separate measurements from interpretation. The feature builder rejects
-unclosed or out-of-order candles and insufficient history. The same snapshot
+unclosed or out-of-order candles, insufficient history, non-finite values and
+inconsistent OHLC ranges, including when Candle objects are constructed directly. The same snapshot
 object is passed through the orchestrator to all eight roles. The council still
 needs empirical testing with real provider responses before any model quality
 claim is justified.
