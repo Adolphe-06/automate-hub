@@ -129,6 +129,69 @@ class BinanceSpotDemoClient:
             raise RuntimeError("Binance returned an invalid trade-history payload.")
         return payload
 
+    def historical_my_trades_read_only(
+        self,
+        symbol: str,
+        *,
+        from_id: int,
+        max_trades: int = 5000,
+        page_limit: int = 1000,
+        recv_window: int = 5000,
+    ) -> list[dict]:
+        """Fetch a bounded forward history for one symbol using Binance trade IDs.
+
+        The caller must supply a known starting trade ID. This method cannot
+        discover the first-ever trade ID, and a bounded result is not proof of
+        account-wide ledger completeness. It raises rather than silently
+        truncating when max_trades would be exceeded.
+        """
+        normalized_symbol = symbol.strip().upper()
+        if not normalized_symbol or not normalized_symbol.isalnum():
+            raise ValueError("symbol must contain only letters and digits.")
+        self._validate_recv_window(recv_window)
+        if isinstance(from_id, bool) or not isinstance(from_id, int) or from_id < 0:
+            raise ValueError("from_id must be a non-negative integer trade ID.")
+        if isinstance(max_trades, bool) or not isinstance(max_trades, int) or not 1 <= max_trades <= 50_000:
+            raise ValueError("max_trades must be between 1 and 50000.")
+        if isinstance(page_limit, bool) or not isinstance(page_limit, int) or not 1 <= page_limit <= 1000:
+            raise ValueError("page_limit must be between 1 and 1000.")
+
+        trades: list[dict] = []
+        cursor = from_id
+        while True:
+            remaining_probe = max_trades - len(trades) + 1
+            request_limit = min(page_limit, remaining_probe)
+            page = self._signed_get(
+                "/api/v3/myTrades",
+                {
+                    "symbol": normalized_symbol,
+                    "fromId": cursor,
+                    "limit": request_limit,
+                    "recvWindow": recv_window,
+                },
+            )
+            if not isinstance(page, list) or any(not isinstance(item, dict) for item in page):
+                raise RuntimeError("Binance returned an invalid trade-history payload.")
+            if not page:
+                return trades
+
+            previous_id = cursor - 1
+            for trade in page:
+                trade_id = trade.get("id")
+                if (isinstance(trade_id, bool) or not isinstance(trade_id, int)
+                        or trade_id < cursor or trade_id <= previous_id):
+                    raise RuntimeError("Trade history contains an invalid, duplicate, or unordered trade ID.")
+                if trade.get("symbol") != normalized_symbol:
+                    raise RuntimeError("Trade history returned a different symbol than requested.")
+                previous_id = trade_id
+
+            if len(trades) + len(page) > max_trades:
+                raise RuntimeError("Trade history exceeded max_trades; completeness cannot be claimed.")
+            trades.extend(page)
+            if len(page) < request_limit:
+                return trades
+            cursor = page[-1]["id"] + 1
+
     _KLINE_INTERVALS = {
         "1s", "1m", "3m", "5m", "15m", "30m",
         "1h", "2h", "4h", "6h", "8h", "12h",
