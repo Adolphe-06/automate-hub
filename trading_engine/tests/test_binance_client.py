@@ -1,3 +1,7 @@
+import hashlib
+import hmac
+from urllib.parse import parse_qs
+
 import pytest
 
 from trading_engine.config import Settings
@@ -75,3 +79,67 @@ def test_historical_klines_rejects_unbounded_or_invalid_ranges():
         client.historical_klines("BTCUSDT", "1m", 100, 200, max_candles=100_000)
     with pytest.raises(ValueError, match="interval"):
         client.klines("BTCUSDT", "not-an-interval")
+
+
+def signed_client(payload):
+    settings = Settings(api_key="demo-public-key", api_secret="demo-secret")
+    client = BinanceSpotDemoClient(settings)
+    client.session = FakeSession(lambda params: payload)
+    return client
+
+
+def test_account_read_is_signed_and_omits_zero_balances():
+    client = signed_client({"balances": [{"asset": "USDT", "free": "10", "locked": "0"}]})
+    result = client.account_read_only()
+    call = client.session.calls[0]
+    query = parse_qs(call["params"])
+    unsigned = {key: value[0] for key, value in query.items() if key != "signature"}
+    expected = hmac.new(
+        b"demo-secret",
+        "&".join(f"{key}={value}" for key, value in unsigned.items()).encode(),
+        hashlib.sha256,
+    ).hexdigest()
+    assert query["signature"] == [expected]
+    assert unsigned["omitZeroBalances"] == "true"
+    assert unsigned["recvWindow"] == "5000"
+    assert client.session.headers["X-MBX-APIKEY"] == "demo-public-key"
+    assert result["balances"][0]["asset"] == "USDT"
+
+
+@pytest.mark.parametrize("value", [0, -1, 5001, True, 5.5])
+def test_account_read_rejects_unsafe_recv_window(value):
+    client = signed_client({"balances": []})
+    with pytest.raises(ValueError, match="recv_window"):
+        client.account_read_only(recv_window=value)
+
+
+def test_account_read_rejects_malformed_payload():
+    client = signed_client({"not_balances": []})
+    with pytest.raises(RuntimeError, match="invalid account payload"):
+        client.account_read_only()
+
+
+def test_my_trades_is_read_only_and_bounded_to_one_symbol_and_24_hours():
+    client = signed_client([{"symbol": "BTCUSDT", "quoteQty": "10"}])
+    result = client.my_trades_read_only(
+        "btcusdt", start_time=1_000, end_time=86_401_000, limit=20
+    )
+    assert result[0]["symbol"] == "BTCUSDT"
+    query = parse_qs(client.session.calls[0]["params"])
+    assert query["symbol"] == ["BTCUSDT"]
+    assert query["startTime"] == ["1000"]
+    assert query["endTime"] == ["86401000"]
+
+
+def test_my_trades_rejects_invalid_symbol_and_time_range():
+    client = signed_client([])
+    with pytest.raises(ValueError, match="symbol"):
+        client.my_trades_read_only("BTC/USDT")
+    with pytest.raises(ValueError, match="24 hours"):
+        client.my_trades_read_only("BTCUSDT", start_time=0, end_time=86_400_001)
+
+
+def test_my_trades_rejects_malformed_payload():
+    client = signed_client({"unexpected": "object"})
+    with pytest.raises(RuntimeError, match="invalid trade-history"):
+        client.my_trades_read_only("BTCUSDT")
