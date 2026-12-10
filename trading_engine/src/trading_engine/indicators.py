@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import math
-from dataclasses import asdict
 from typing import Sequence
 
 from trading_engine.market_data import Candle
@@ -19,15 +18,20 @@ def _ema(values: Sequence[float], period: int) -> float:
 
 
 def _rsi(closes: Sequence[float], period: int) -> float:
+    """Wilder RSI, seeded with the first period's simple average gains/losses."""
     changes = [closes[i] - closes[i - 1] for i in range(1, len(closes))]
     if len(changes) < period:
         raise ValueError("Not enough values for RSI.")
-    recent = changes[-period:]
-    gains = sum(max(change, 0.0) for change in recent) / period
-    losses = sum(max(-change, 0.0) for change in recent) / period
-    if losses == 0:
-        return 100.0 if gains > 0 else 50.0
-    relative_strength = gains / losses
+    gains = [max(change, 0.0) for change in changes]
+    losses = [max(-change, 0.0) for change in changes]
+    average_gain = sum(gains[:period]) / period
+    average_loss = sum(losses[:period]) / period
+    for gain, loss in zip(gains[period:], losses[period:], strict=True):
+        average_gain = ((average_gain * (period - 1)) + gain) / period
+        average_loss = ((average_loss * (period - 1)) + loss) / period
+    if average_loss == 0:
+        return 100.0 if average_gain > 0 else 50.0
+    relative_strength = average_gain / average_loss
     return 100.0 - (100.0 / (1.0 + relative_strength))
 
 
@@ -60,27 +64,42 @@ def build_market_features(
         raise ValueError("Indicator periods must be positive integers.")
     if ema_fast_period >= ema_slow_period:
         raise ValueError("ema_fast_period must be smaller than ema_slow_period.")
+    if isinstance(now_ms, bool) or not isinstance(now_ms, int) or now_ms < 0:
+        raise ValueError("now_ms must be a non-negative integer.")
     if not candles:
         raise ValueError("At least one closed candle is required.")
     if any(not isinstance(candle, Candle) for candle in candles):
         raise TypeError("Features require parsed Candle objects.")
-    if any(candle.close_time >= now_ms for candle in candles):
-        raise ValueError("Features may use only fully closed candles.")
-    if any(left.open_time >= right.open_time for left, right in zip(candles[:-1], candles[1:])):
+    for candle in candles:
+        prices = (candle.open, candle.high, candle.low, candle.close, candle.volume)
+        if not all(math.isfinite(value) for value in prices):
+            raise ValueError("Candle prices and volume must be finite.")
+        if min(candle.open, candle.high, candle.low, candle.close) <= 0:
+            raise ValueError("Candle prices must be positive.")
+        if candle.volume < 0 or candle.high < candle.low:
+            raise ValueError("Candle range or volume is invalid.")
+        if candle.high < max(candle.open, candle.close) or candle.low > min(candle.open, candle.close):
+            raise ValueError("Candle OHLC values are inconsistent.")
+        if candle.open_time < 0 or candle.close_time <= candle.open_time:
+            raise ValueError("Candle timestamps are invalid.")
+        if candle.close_time >= now_ms:
+            raise ValueError("Features may use only fully closed candles.")
+    if any(
+        left.open_time >= right.open_time or left.close_time >= right.close_time
+        for left, right in zip(candles[:-1], candles[1:])
+    ):
         raise ValueError("Candles must be strictly chronological.")
+
     closes = [c.close for c in candles]
     volumes = [c.volume for c in candles]
-    required = max(ema_slow_period, rsi_period + 1, atr_period + 1, volume_period + 1)
+    required = max(ema_slow_period, rsi_period + 1, atr_period + 1, volume_period + 1, 6)
     if len(candles) < required:
         raise ValueError(f"Need at least {required} closed candles for these features.")
-    if any(not math.isfinite(value) or value <= 0 for value in closes):
-        raise ValueError("Candle closes must be finite and positive.")
-    if any(not math.isfinite(value) or value < 0 for value in volumes):
-        raise ValueError("Candle volumes must be finite and non-negative.")
 
     fast = _ema(closes, ema_fast_period)
     slow = _ema(closes, ema_slow_period)
     last_close = closes[-1]
+    atr = _atr(candles, atr_period)
     prior_volume_mean = sum(volumes[-(volume_period + 1):-1]) / volume_period
     volume_ratio = volumes[-1] / prior_volume_mean if prior_volume_mean > 0 else None
     return {
@@ -96,8 +115,8 @@ def build_market_features(
             "ema_slow": slow,
             "ema_spread_percent": ((fast / slow) - 1.0) * 100.0,
             "rsi": _rsi(closes, rsi_period),
-            "atr": _atr(candles, atr_period),
-            "atr_percent": (_atr(candles, atr_period) / last_close) * 100.0,
+            "atr": atr,
+            "atr_percent": (atr / last_close) * 100.0,
             "volume_latest": volumes[-1],
             "volume_mean_previous_period": prior_volume_mean,
             "volume_ratio_vs_previous_period": volume_ratio,
