@@ -114,3 +114,23 @@ def test_agent_cannot_impersonate_another_role():
         assert "another identity" in str(exc)
     else:
         raise AssertionError("Role impersonation must be rejected")
+
+
+
+def test_agents_receive_isolated_copies_of_the_same_market_snapshot():
+    observed = []
+
+    class SnapshotAgent(FakeAgent):
+        def propose(self, market_snapshot):
+            observed.append((self.role, market_snapshot["nested"]["value"]))
+            if self.role == "Market Analyst":
+                market_snapshot["nested"]["value"] = "tampered"
+            return super().propose(market_snapshot)
+
+    agents = [SnapshotAgent(role) for role in ROLES]
+    run_debate(
+        agents=agents,
+        market_snapshot={"symbol": "BTCUSDT", "nested": {"value": "original"}},
+    )
+    assert len(observed) == 8
+    assert all(value == "original" for _, value in observed)
