@@ -40,6 +40,17 @@ class BinanceSpotDemoClient:
         response.raise_for_status()
         return response.json()
 
+    def exchange_info_all(self) -> dict:
+        """Read Spot exchange metadata for deterministic local symbol discovery."""
+        response = self.session.get(
+            self._url("/api/v3/exchangeInfo"), timeout=self.timeout
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("symbols"), list):
+            raise RuntimeError("Binance returned invalid exchange metadata.")
+        return payload
+
     def ticker_price(self, symbol: str) -> dict:
         response = self.session.get(
             self._url("/api/v3/ticker/price"), params={"symbol": symbol.upper()}, timeout=self.timeout
@@ -90,6 +101,20 @@ class BinanceSpotDemoClient:
         if not isinstance(payload, dict) or not isinstance(payload.get("balances"), list):
             raise RuntimeError("Binance returned an invalid account payload.")
         return payload
+
+    def discover_current_asset_symbols(self, quote_asset: str = "USDT"):
+        """Discover active quote pairs for currently held Spot Demo assets only.
+
+        This is not a complete historical symbol inventory. Assets already
+        sold in full are absent from current balances and remain uncovered.
+        """
+        from trading_engine.symbol_discovery import discover_held_asset_usdt_symbols
+
+        account = self.account_read_only()
+        exchange_info = self.exchange_info_all()
+        return discover_held_asset_usdt_symbols(
+            account, exchange_info, quote_asset=quote_asset
+        )
 
     def my_trades_read_only(
         self,
