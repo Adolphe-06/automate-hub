@@ -10,7 +10,7 @@ Step 2 must remain **in progress** until the open coverage items below are resol
 - SQLite persistence for trade fills, per-symbol checkpoints, and normalized account activity.
 - Trade-fill normalization that preserves commission amounts in their original asset.
 - Daily portfolio-equity PnL, fail-closed unless opening/closing valuations and complete external-flow reconciliation are supplied.
-- FIFO realized PnL per symbol for supplied fills. Base-asset and quote-asset commissions are accounted for. A third-asset fee without a historical quote valuation marks the calculation incomplete.
+- FIFO realized PnL per symbol for supplied fills. Base-asset and quote-asset commissions are accounted for. A third-asset fee without a historical quote valuation marks the calculation incomplete. The read-only \`trading-engine-realized-pnl\` CLI reports the saved results.
 - Read-only local report command: `trading-engine-realized-pnl --database <path>`.
 
 ## Verified on Binance Spot Demo
@@ -47,4 +47,4 @@ The separate [Spot Testnet documentation](https://github.com/binance/binance-spo
 - Value all fee assets at the relevant historical time, or keep the affected PnL incomplete.
 - Validate daily equity PnL and per-symbol FIFO realized PnL against reconciled history, including missing-history and partial-import cases.
 
-**Completion rule:** never set account-wide ledger completeness or present PnL as complete while any required source, symbol, history window, fee valuation, or reconciliation check is unresolved.
+**Latest CI verification:** 353 tests passed on the \`trading-engine-foundation\` branch. This is automated code validation; the local PC has to synchronize the branch and run the Demo import before any real Demo-history result can be asserted.\n\n**Completion rule:** never set account-wide ledger completeness or present PnL as complete while any required source, symbol, history window, fee valuation, or reconciliation check is unresolved.
