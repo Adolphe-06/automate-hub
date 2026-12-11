@@ -14,7 +14,11 @@ def test_default_registry_does_not_claim_unverified_demo_support():
     assert demo_verified_sources() == frozenset()
     by_source = {item.source: item for item in capabilities}
     assert by_source["trade_history_all_symbols"].status is CapabilityStatus.DOCUMENTED_NOT_DEMO_VERIFIED
-    assert by_source["spot_deposits"].status is CapabilityStatus.NOT_TESTED
+    assert by_source["spot_deposits"].status is CapabilityStatus.PROBE_FAILED_UNVERIFIED
+    assert by_source["spot_withdrawals"].status is CapabilityStatus.PROBE_FAILED_UNVERIFIED
+    assert by_source["rewards_and_distributions"].status is CapabilityStatus.PROBE_FAILED_UNVERIFIED
+    assert by_source["conversions_and_dust"].status is CapabilityStatus.PROBE_FAILED_UNVERIFIED
+    assert by_source["account_transfers"].status is CapabilityStatus.NOT_TESTED
 
 
 def test_only_explicit_demo_verified_sources_are_returned():
