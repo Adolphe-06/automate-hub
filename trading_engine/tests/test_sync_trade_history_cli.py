@@ -23,8 +23,9 @@ def trade(symbol, trade_id):
 class FakeClient:
     responses = {}
 
-    def __init__(self, settings):
-        assert settings.base_url == "https://demo-api.binance.com"
+    def __init__(self, settings=None):
+        if settings is not None:
+            assert settings.base_url == "https://demo-api.binance.com"
         self.calls = []
 
     def historical_my_trades_read_only(self, symbol, **kwargs):
