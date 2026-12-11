@@ -14,6 +14,7 @@ trading-engine-check-models = "trading_engine.check_models:main"
 trading-engine-verify-demo = "trading_engine.verify_demo_cli:main"
 trading-engine-account-snapshot = "trading_engine.account_snapshot_cli:main"
 trading-engine-realized-pnl = "trading_engine.realized_pnl_cli:main"
+trading-engine-sync-demo-history = "trading_engine.exchange.sync_trade_history_cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "ruff>=0.6,<1"]
