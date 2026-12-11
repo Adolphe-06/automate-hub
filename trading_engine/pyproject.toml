@@ -12,6 +12,7 @@ dependencies = ["requests>=2.32,<3"]
 [project.scripts]
 trading-engine-check-models = "trading_engine.check_models:main"
 trading-engine-verify-demo = "trading_engine.verify_demo_cli:main"
+trading-engine-account-snapshot = "trading_engine.account_snapshot_cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "ruff>=0.6,<1"]
