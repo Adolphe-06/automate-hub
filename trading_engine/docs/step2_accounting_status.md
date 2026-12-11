@@ -27,7 +27,7 @@ The checked `BTCUSDT` trade sample was empty. This is a successful permission/re
 ## Important limits — not complete
 
 1. **No complete historical symbol inventory.** `myTrades` is per symbol. The importer requires caller-supplied symbols and starting trade IDs. It does not discover the first-ever fill ID or every symbol ever traded.
-2. **Wallet and other account activity are not Demo-verified.** The normalized activity model and SQLite store exist, but there is no Binance Demo provider for deposits, withdrawals, transfers, rewards, conversions, or dust. Do not mark these sources complete.
+2. **Wallet and other account activity are not Demo-verified.** Four signed read-only probes were attempted through the configured Spot Demo host: deposits, withdrawals, asset dividends, and Convert trade history. All four returned the client's redacted `RuntimeError`; because the response status and Binance error code are deliberately hidden, the cause cannot be classified as unsupported route versus permission or parameter rejection. They are now recorded as `probe_failed_unverified`, not complete. Account transfers and dust history were not probed. Do not mark any of these sources complete.
 3. **No verified external-flow ledger.** Until every required source is imported, paginated, classified, and reconciled, daily portfolio PnL must remain unavailable.
 4. **FIFO PnL is scoped to supplied fills.** A sell exceeding locally known inventory is incomplete, which may mean opening buys are outside the imported window. PnL is calculated separately in each symbol's quote asset; quote currencies are not combined.
 5. **Third-asset commissions need historical pricing.** A commission paid in BNB or another asset cannot be treated as zero. The current FIFO report flags that result as incomplete.
@@ -40,7 +40,7 @@ The separate [Spot Testnet documentation](https://github.com/binance/binance-spo
 
 ## Conditions to close Step 2
 
-- Verify which read-only account-history endpoints actually work on Spot Demo without adding trading, withdrawal, or transfer permissions.
+- Obtain an authoritative Binance confirmation or documented Demo endpoint route for Wallet history; do not attempt live SAPI or enable privileged permissions as a workaround. If Binance does not expose those sources in Demo, retain an explicit unsupported/unavailable scope and do not label the entire financial ledger complete.
 - Establish a trustworthy inventory of every symbol with relevant account history and the earliest covered trade IDs.
 - Import and persist each supported source with exhausted pagination and stable deduplication.
 - Reconcile deposits, withdrawals, internal transfers, rewards, conversions, and trading fees without double-counting.
