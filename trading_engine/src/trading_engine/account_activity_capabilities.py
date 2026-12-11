@@ -54,17 +54,17 @@ _DEFAULT_CAPABILITIES = (
     ),
     AccountActivityCapability(
         "spot_deposits",
-        CapabilityStatus.PROBE_FAILED_UNVERIFIED,
+        CapabilityStatus.UNSUPPORTED,
         "Wallet SAPI",
         "/sapi/v1/capital/deposit/hisrec",
-        "A signed read-only probe against the Spot Demo host returned a redacted request failure. HTTP status and cause are unavailable; do not claim Demo support or complete coverage.",
+        "A signed read-only request to the Spot Demo host returned HTTP 404 for this Wallet SAPI route. The route is unavailable at the tested Demo URL; do not use the live host as a workaround.",
     ),
     AccountActivityCapability(
         "spot_withdrawals",
-        CapabilityStatus.PROBE_FAILED_UNVERIFIED,
+        CapabilityStatus.UNSUPPORTED,
         "Wallet SAPI",
         "/sapi/v1/capital/withdraw/history",
-        "A signed read-only probe against the Spot Demo host returned a redacted request failure. HTTP status and cause are unavailable; do not claim Demo support or complete coverage.",
+        "A signed read-only request to the Spot Demo host returned HTTP 404 for this Wallet SAPI route. The route is unavailable at the tested Demo URL; do not use the live host as a workaround.",
     ),
     AccountActivityCapability(
         "account_transfers",
@@ -75,17 +75,17 @@ _DEFAULT_CAPABILITIES = (
     ),
     AccountActivityCapability(
         "rewards_and_distributions",
-        CapabilityStatus.PROBE_FAILED_UNVERIFIED,
+        CapabilityStatus.UNSUPPORTED,
         "Wallet SAPI",
         "/sapi/v1/asset/assetDividend",
-        "The asset-dividend history probe against the Spot Demo host returned a redacted request failure. This endpoint does not establish coverage of every rewards product.",
+        "A signed read-only request to the Spot Demo host returned HTTP 404 for this Wallet SAPI route. This endpoint also does not establish coverage of every rewards product.",
     ),
     AccountActivityCapability(
         "conversions_and_dust",
-        CapabilityStatus.PROBE_FAILED_UNVERIFIED,
+        CapabilityStatus.UNSUPPORTED,
         "Wallet SAPI",
         "/sapi/v1/convert/tradeFlow",
-        "The Convert trade-history probe against the Spot Demo host returned a redacted request failure. Dust history remains untested.",
+        "A signed read-only request to the Spot Demo host returned HTTP 404 for this Wallet SAPI route. Dust history remains untested.",
     ),
 )
 
