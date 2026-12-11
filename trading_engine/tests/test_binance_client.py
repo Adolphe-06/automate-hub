@@ -3,6 +3,7 @@ import hmac
 from urllib.parse import parse_qs
 
 import pytest
+import requests
 
 from trading_engine.config import Settings
 from trading_engine.exchange.binance_spot import BinanceSpotDemoClient
@@ -87,6 +88,64 @@ def signed_client(payload):
     fake_session = FakeSession(lambda params: payload)
     client.session = fake_session
     return client
+
+
+class FakeHttpErrorResponse:
+    def __init__(self, status_code, payload):
+        self.status_code = status_code
+        self.payload = payload
+
+    def raise_for_status(self):
+        raise requests.HTTPError("sensitive request URL must never be shown", response=self)
+
+    def json(self):
+        return self.payload
+
+
+def test_signed_http_error_reports_safe_binance_code_and_message():
+    client = signed_client([])
+    client.session = FakeSession(lambda params: {})
+    client.session.get = lambda *args, **kwargs: FakeHttpErrorResponse(
+        400, {"code": -1022, "msg": "Signature for this request is not valid."}
+    )
+    with pytest.raises(RuntimeError) as error:
+        client.account_read_only()
+    message = str(error.value)
+    assert "HTTP 400" in message
+    assert "Binance code -1022" in message
+    assert "Signature for this request is not valid." in message
+    assert "sensitive request URL" not in message
+    assert "demo-secret" not in message
+    assert "demo-public-key" not in message
+
+
+def test_signed_http_error_redacts_credentials_if_provider_message_echoes_them():
+    client = signed_client([])
+    client.session = FakeSession(lambda params: {})
+    client.session.get = lambda *args, **kwargs: FakeHttpErrorResponse(
+        400, {"code": -1, "msg": "Rejected demo-public-key demo-secret"}
+    )
+    with pytest.raises(RuntimeError) as error:
+        client.account_read_only()
+    assert "demo-public-key" not in str(error.value)
+    assert "demo-secret" not in str(error.value)
+    assert "[REDACTED]" in str(error.value)
+
+
+def test_signed_timeout_is_reported_without_request_details():
+    client = signed_client([])
+    client.session.get = lambda *args, **kwargs: (_ for _ in ()).throw(requests.Timeout("private URL"))
+    with pytest.raises(RuntimeError, match="timed out") as error:
+        client.account_read_only()
+    assert "private URL" not in str(error.value)
+
+
+def test_signed_connection_error_is_reported_without_request_details():
+    client = signed_client([])
+    client.session.get = lambda *args, **kwargs: (_ for _ in ()).throw(requests.ConnectionError("private URL"))
+    with pytest.raises(RuntimeError, match="connection failed") as error:
+        client.account_read_only()
+    assert "private URL" not in str(error.value)
 
 
 def test_account_read_is_signed_and_omits_zero_balances():
