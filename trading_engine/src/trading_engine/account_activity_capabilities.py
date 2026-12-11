@@ -15,6 +15,7 @@ class CapabilityStatus(str, Enum):
     DEMO_VERIFIED = "demo_verified"
     DOCUMENTED_NOT_DEMO_VERIFIED = "documented_not_demo_verified"
     NOT_TESTED = "not_tested"
+    PROBE_FAILED_UNVERIFIED = "probe_failed_unverified"
     UNSUPPORTED = "unsupported"
 
 
@@ -53,17 +54,17 @@ _DEFAULT_CAPABILITIES = (
     ),
     AccountActivityCapability(
         "spot_deposits",
-        CapabilityStatus.NOT_TESTED,
+        CapabilityStatus.PROBE_FAILED_UNVERIFIED,
         "Wallet SAPI",
         "/sapi/v1/capital/deposit/hisrec",
-        "Wallet history endpoint is documented separately; Demo availability and permissions are not established.",
+        "A signed read-only probe against the Spot Demo host returned a redacted request failure. HTTP status and cause are unavailable; do not claim Demo support or complete coverage.",
     ),
     AccountActivityCapability(
         "spot_withdrawals",
-        CapabilityStatus.NOT_TESTED,
+        CapabilityStatus.PROBE_FAILED_UNVERIFIED,
         "Wallet SAPI",
         "/sapi/v1/capital/withdraw/history",
-        "Wallet history endpoint is documented separately; Demo availability and permissions are not established.",
+        "A signed read-only probe against the Spot Demo host returned a redacted request failure. HTTP status and cause are unavailable; do not claim Demo support or complete coverage.",
     ),
     AccountActivityCapability(
         "account_transfers",
@@ -74,17 +75,17 @@ _DEFAULT_CAPABILITIES = (
     ),
     AccountActivityCapability(
         "rewards_and_distributions",
-        CapabilityStatus.NOT_TESTED,
+        CapabilityStatus.PROBE_FAILED_UNVERIFIED,
         "Wallet SAPI",
-        None,
-        "Several reward/distribution products may have separate history endpoints; no complete source has been verified.",
+        "/sapi/v1/asset/assetDividend",
+        "The asset-dividend history probe against the Spot Demo host returned a redacted request failure. This endpoint does not establish coverage of every rewards product.",
     ),
     AccountActivityCapability(
         "conversions_and_dust",
-        CapabilityStatus.NOT_TESTED,
+        CapabilityStatus.PROBE_FAILED_UNVERIFIED,
         "Wallet SAPI",
-        None,
-        "Convert and dust histories require separate endpoint and pagination verification.",
+        "/sapi/v1/convert/tradeFlow",
+        "The Convert trade-history probe against the Spot Demo host returned a redacted request failure. Dust history remains untested.",
     ),
 )
 
