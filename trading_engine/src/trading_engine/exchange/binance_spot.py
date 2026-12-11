@@ -81,9 +81,38 @@ class BinanceSpotDemoClient:
             )
             response.raise_for_status()
             return response.json()
-        except requests.RequestException:
-            # requests exceptions can include the full URL, including signature.
-            raise RuntimeError("Binance Demo account read failed; request details were redacted.") from None
+        except requests.HTTPError as exc:
+            # Never stringify the exception: it may contain the signed URL.
+            failed_response = exc.response
+            status = getattr(failed_response, "status_code", None)
+            detail = f"HTTP {status}" if isinstance(status, int) else "HTTP error"
+            try:
+                error_payload = failed_response.json()
+            except (AttributeError, ValueError, TypeError):
+                error_payload = None
+            if isinstance(error_payload, dict):
+                code = error_payload.get("code")
+                message = error_payload.get("msg")
+                if isinstance(code, (int, str)) and not isinstance(code, bool):
+                    detail += f"; Binance code {str(code)[:32]}"
+                if isinstance(message, str):
+                    # Keep only a short, single-line provider message and redact
+                    # any credential/signature material defensively.
+                    safe_message = " ".join(message.split())[:200]
+                    for secret_value in (self.settings.api_key, self.settings.api_secret, signature):
+                        if secret_value:
+                            safe_message = safe_message.replace(secret_value, "[REDACTED]")
+                    detail += f"; message: {safe_message}"
+            raise RuntimeError(f"Binance Demo account read failed ({detail}).") from None
+        except requests.Timeout:
+            raise RuntimeError("Binance Demo account read timed out; no HTTP response was received.") from None
+        except requests.ConnectionError:
+            raise RuntimeError("Binance Demo account connection failed; no HTTP response was received.") from None
+        except requests.RequestException as exc:
+            # Report only the exception class, never its text or request URL.
+            raise RuntimeError(
+                f"Binance Demo account read failed ({type(exc).__name__}); request details were redacted."
+            ) from None
 
     @staticmethod
     def _validate_recv_window(recv_window: int) -> None:
