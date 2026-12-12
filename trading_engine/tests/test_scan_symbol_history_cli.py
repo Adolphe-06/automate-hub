@@ -16,3 +16,10 @@ def test_invalid_exchange_metadata_fails_closed():
 
     with pytest.raises(ValueError):
         discover_active_spot_symbols({"symbols": "not-a-list"})
+
+
+def test_empty_active_spot_universe_fails_closed():
+    import pytest
+
+    with pytest.raises(ValueError, match="no active Spot symbols"):
+        discover_active_spot_symbols({"symbols": []})
