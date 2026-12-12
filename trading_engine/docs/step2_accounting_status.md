@@ -10,7 +10,7 @@ Step 2 must remain **in progress** until the open coverage items below are resol
 - SQLite persistence for trade fills, per-symbol checkpoints, and normalized account activity.
 - Trade-fill normalization that preserves commission amounts in their original asset.
 - Daily portfolio-equity PnL, fail-closed unless opening/closing valuations and complete external-flow reconciliation are supplied.
-- FIFO realized PnL per symbol for supplied fills. Base-asset and quote-asset commissions are accounted for. A third-asset fee without a historical quote valuation marks the calculation incomplete. The read-only \`trading-engine-realized-pnl\` CLI reports the saved results.
+- FIFO realized PnL per symbol for supplied fills. Base-asset and quote-asset commissions are accounted for. A third-asset fee without a historical quote valuation marks the calculation incomplete. The read-only `trading-engine-realized-pnl` CLI reports the saved results.
 - Read-only local report command: `trading-engine-realized-pnl --database <path>`.
 
 ## Verified on Binance Spot Demo
@@ -40,11 +40,13 @@ The separate [Spot Testnet documentation](https://github.com/binance/binance-spo
 
 ## Conditions to close Step 2
 
-- Obtain an authoritative Binance confirmation or documented Demo endpoint route for Wallet history; do not attempt live SAPI or enable privileged permissions as a workaround. If Binance does not expose those sources in Demo, retain an explicit unsupported/unavailable scope and do not label the entire financial ledger complete.
 - Establish a trustworthy inventory of every symbol with relevant account history and the earliest covered trade IDs.
 - Import and persist each supported source with exhausted pagination and stable deduplication.
-- Reconcile deposits, withdrawals, internal transfers, rewards, conversions, and trading fees without double-counting.
+- Establish and document a safe, explicit scope for account activity that the Spot Demo API does not expose; never substitute live-account data.
+- Reconcile all available deposits, withdrawals, internal transfers, rewards, conversions, and trading fees without double-counting. Any unavailable source must remain explicitly unresolved for account-wide completeness.
 - Value all fee assets at the relevant historical time, or keep the affected PnL incomplete.
 - Validate daily equity PnL and per-symbol FIFO realized PnL against reconciled history, including missing-history and partial-import cases.
 
-**Previous baseline verification:** 353 tests passed before the latest Wallet SAPI capability-registry and documentation changes. The updated targeted tests must be run after synchronizing the branch; no new CI result is claimed yet.\n\n**Completion rule:** never set account-wide ledger completeness or present PnL as complete while any required source, symbol, history window, fee valuation, or reconciliation check is unresolved.
+**Local test verification:** 357 tests passed in 7.82 seconds on the user's local Windows environment after the updated capability module and tests were copied into the project. This is automated code validation, not proof of complete Demo account-history coverage. No new GitHub Actions CI result is claimed.
+
+**Completion rule:** never set account-wide ledger completeness or present PnL as complete while any required source, symbol, history window, fee valuation, or reconciliation check is unresolved.
