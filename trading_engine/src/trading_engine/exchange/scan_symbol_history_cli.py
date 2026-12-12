@@ -28,6 +28,8 @@ def discover_active_spot_symbols(exchange_info: object) -> tuple[str, ...]:
         if normalized in found:
             raise ValueError("Duplicate active Spot symbol in exchange metadata.")
         found.add(normalized)
+    if not found:
+        raise ValueError("Exchange metadata contains no active Spot symbols.")
     return tuple(sorted(found))
 
 
