@@ -53,7 +53,12 @@ def _scan_one_symbol(
                 return True, result.imported_count, attempt
         except Exception:
             # Provider/database exception text can contain sensitive request data.
-            # Leave the symbol pending; a later attempt or program restart can resume it.
+            pass
+        try:
+            # Failed symbols are deferred behind never-attempted symbols so one
+            # bad market cannot prevent the rest of the universe from being scanned.
+            scan_store.mark_attempted(symbol)
+        except Exception:
             pass
         if attempt < max_attempts:
             time.sleep(min(2 ** (attempt - 1), 8))
