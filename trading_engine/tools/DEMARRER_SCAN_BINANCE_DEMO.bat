@@ -1,6 +1,7 @@
 @echo off
 setlocal
 title Binance Spot Demo - Scan automatique
+set "ADOLPHE_TRADING_ENGINE_DIR=%~dp0"
 echo.
 echo Telechargement du lanceur securise depuis GitHub...
 echo.
