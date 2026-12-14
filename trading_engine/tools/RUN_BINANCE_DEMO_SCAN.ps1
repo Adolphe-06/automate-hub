@@ -1,51 +1,29 @@
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
-$repoRoot = "C:\Users\ADMIN\automate-hub\automate-hub-trading-engine-foundation"
-$projectDir = Join-Path $repoRoot "trading_engine"
+# The BAT launcher passes the extracted trading_engine folder.
+# No Git checkout is required; this also supports GitHub ZIP downloads.
+$projectDir = $env:ADOLPHE_TRADING_ENGINE_DIR
+if ([string]::IsNullOrWhiteSpace($projectDir)) {
+    $projectDir = (Get-Location).Path
+}
+$projectDir = (Resolve-Path -LiteralPath $projectDir).Path
 $python = Join-Path $projectDir ".venv\Scripts\python.exe"
 
 Write-Host ""
 Write-Host "BINANCE SPOT DEMO - SCAN AUTOMATIQUE EN LECTURE SEULE" -ForegroundColor Cyan
-Write-Host "Aucune commande manuelle ne sera necessaire apres cette authentification."
+Write-Host "Projet detecte : $projectDir" -ForegroundColor Gray
+Write-Host "Mode ZIP compatible : aucun depot Git requis." -ForegroundColor Green
 Write-Host ""
 
-if (-not (Test-Path -LiteralPath $repoRoot)) {
-    Write-Host "Dossier du projet introuvable : $repoRoot" -ForegroundColor Red
-    Read-Host "Entree pour fermer"
-    exit 1
-}
 if (-not (Test-Path -LiteralPath $python)) {
-    Write-Host "Environnement Python .venv introuvable." -ForegroundColor Red
+    Write-Host "Environnement Python .venv introuvable dans le dossier du projet." -ForegroundColor Red
+    Write-Host "Dossier attendu : $projectDir\.venv\Scripts\python.exe" -ForegroundColor Yellow
     Read-Host "Entree pour fermer"
     exit 1
 }
-
-$branchName = (& git -C $repoRoot branch --show-current 2>$null | Out-String).Trim()
-if ($LASTEXITCODE -ne 0 -or $branchName -ne "trading-engine-foundation") {
-    Write-Host "La branche locale n'est pas trading-engine-foundation. Aucun fichier n'a ete modifie." -ForegroundColor Red
-    Read-Host "Entree pour fermer"
-    exit 1
-}
-
-$dirty = & git -C $repoRoot status --porcelain
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "Impossible de verifier l'etat Git du projet." -ForegroundColor Red
-    Read-Host "Entree pour fermer"
-    exit 1
-}
-if ($dirty) {
-    Write-Host "Le depot contient des modifications locales non validees." -ForegroundColor Yellow
-    Write-Host "Par securite, la mise a jour automatique est suspendue pour ne rien ecraser."
-    Write-Host "Aucune modification locale n'a ete supprimee."
-    Read-Host "Entree pour fermer"
-    exit 1
-}
-
-Write-Host "Mise a jour du scanner depuis GitHub..." -ForegroundColor Yellow
-& git -C $repoRoot pull --ff-only origin trading-engine-foundation
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "Mise a jour impossible. Le scan n'a pas ete lance." -ForegroundColor Red
+if (-not (Test-Path -LiteralPath (Join-Path $projectDir "pyproject.toml"))) {
+    Write-Host "Le dossier selectionne ne semble pas etre trading_engine." -ForegroundColor Red
     Read-Host "Entree pour fermer"
     exit 1
 }
