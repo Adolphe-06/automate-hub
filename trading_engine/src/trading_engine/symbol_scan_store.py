@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 from pathlib import Path
 
 
@@ -15,7 +16,7 @@ def _symbol(value: str) -> str:
 
 
 class SpotSymbolScanStore:
-    """Tracks which current Spot symbols have been scanned, including empty histories."""
+    """Tracks scan progress and rotates failed symbols behind untouched symbols."""
 
     def __init__(self, database_path: str | Path):
         self.database_path = str(database_path)
@@ -26,9 +27,20 @@ class SpotSymbolScanStore:
                 CREATE TABLE IF NOT EXISTS spot_symbol_scan_state (
                     symbol TEXT PRIMARY KEY,
                     status TEXT NOT NULL CHECK(status IN ('pending', 'scanned')),
-                    imported_count INTEGER NOT NULL DEFAULT 0 CHECK(imported_count >= 0)
+                    imported_count INTEGER NOT NULL DEFAULT 0 CHECK(imported_count >= 0),
+                    last_attempted_at REAL
                 )
             """)
+            columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(spot_symbol_scan_state)"
+                ).fetchall()
+            }
+            if "last_attempted_at" not in columns:
+                connection.execute(
+                    "ALTER TABLE spot_symbol_scan_state ADD COLUMN last_attempted_at REAL"
+                )
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=10)
@@ -55,9 +67,23 @@ class SpotSymbolScanStore:
         with self._connect() as connection:
             rows = connection.execute(
                 "SELECT symbol FROM spot_symbol_scan_state "
-                "WHERE status = 'pending' ORDER BY symbol LIMIT ?", (limit,)
+                "WHERE status = 'pending' "
+                "ORDER BY CASE WHEN last_attempted_at IS NULL THEN 0 ELSE 1 END, "
+                "last_attempted_at, symbol LIMIT ?",
+                (limit,),
             ).fetchall()
         return tuple(row["symbol"] for row in rows)
+
+    def mark_attempted(self, symbol: str) -> None:
+        symbol = _symbol(symbol)
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "UPDATE spot_symbol_scan_state SET last_attempted_at = ? "
+                "WHERE symbol = ? AND status = 'pending'",
+                (time.time(), symbol),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Pending symbol has not been registered for scanning.")
 
     def mark_scanned(self, symbol: str, imported_count: int) -> None:
         symbol = _symbol(symbol)
@@ -66,8 +92,10 @@ class SpotSymbolScanStore:
             raise ValueError("imported_count must be a non-negative integer.")
         with self._connect() as connection:
             cursor = connection.execute(
-                "UPDATE spot_symbol_scan_state SET status = 'scanned', imported_count = ? "
-                "WHERE symbol = ?", (imported_count, symbol)
+                "UPDATE spot_symbol_scan_state "
+                "SET status = 'scanned', imported_count = ?, last_attempted_at = ? "
+                "WHERE symbol = ?",
+                (imported_count, time.time(), symbol),
             )
             if cursor.rowcount != 1:
                 raise ValueError("Symbol has not been registered for scanning.")
