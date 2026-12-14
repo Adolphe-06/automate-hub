@@ -38,3 +38,40 @@ def test_rejects_unsafe_batch_limit(tmp_path):
     for limit in (0, 101, True):
         with pytest.raises(ValueError):
             store.pending_symbols(limit)
+
+
+def test_failed_symbols_rotate_behind_never_attempted_symbols(tmp_path):
+    store = SpotSymbolScanStore(tmp_path / "history.sqlite")
+    store.register_symbols(["AAAUSDT", "BBBUSDT", "CCCUSDT"])
+    store.mark_attempted("AAAUSDT")
+
+    assert store.pending_symbols(2) == ("BBBUSDT", "CCCUSDT")
+
+
+def test_existing_scan_database_is_migrated_without_losing_progress(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "legacy.sqlite"
+    with sqlite3.connect(path) as connection:
+        connection.execute("""
+            CREATE TABLE spot_symbol_scan_state (
+                symbol TEXT PRIMARY KEY,
+                status TEXT NOT NULL CHECK(status IN ('pending', 'scanned')),
+                imported_count INTEGER NOT NULL DEFAULT 0 CHECK(imported_count >= 0)
+            )
+        """)
+        connection.execute(
+            "INSERT INTO spot_symbol_scan_state(symbol, status, imported_count) "
+            "VALUES ('BTCUSDT', 'scanned', 4)"
+        )
+        connection.execute(
+            "INSERT INTO spot_symbol_scan_state(symbol, status, imported_count) "
+            "VALUES ('ETHUSDT', 'pending', 0)"
+        )
+
+    store = SpotSymbolScanStore(path)
+
+    assert store.counts() == (2, 1)
+    assert store.pending_symbols(10) == ("ETHUSDT",)
+    store.mark_attempted("ETHUSDT")
+    assert store.pending_symbols(10) == ("ETHUSDT",)
