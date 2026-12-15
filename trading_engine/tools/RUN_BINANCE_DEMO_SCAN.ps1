@@ -20,6 +20,31 @@ if (-not (Test-Path -LiteralPath $projectFile)) {
     throw "Le dossier selectionne ne contient pas pyproject.toml : $projectDir"
 }
 
+# Synchronize the source package from the current branch. This repairs older ZIP
+# extracts while preserving the local .venv, SQLite databases, and user data.
+Write-Host "Synchronisation du code du projet depuis GitHub..." -ForegroundColor Cyan
+$syncRoot = Join-Path $env:TEMP ("adosmile-source-" + [guid]::NewGuid().ToString("N"))
+$archive = Join-Path $syncRoot "source.zip"
+New-Item -ItemType Directory -Path $syncRoot -Force | Out-Null
+try {
+    Invoke-WebRequest -UseBasicParsing "https://codeload.github.com/Adolphe-06/automate-hub/zip/refs/heads/trading-engine-foundation" -OutFile $archive
+    Expand-Archive -LiteralPath $archive -DestinationPath $syncRoot -Force
+    $sourceRoot = Join-Path $syncRoot "automate-hub-trading-engine-foundation\trading_engine"
+    $sourcePackage = Join-Path $sourceRoot "src\trading_engine"
+    if (-not (Test-Path -LiteralPath (Join-Path $sourcePackage "exchange\scan_symbol_history_cli.py"))) {
+        throw "Le paquet scanner est absent de l'archive GitHub."
+    }
+    $localPackage = Join-Path $projectDir "src\trading_engine"
+    if (-not (Test-Path -LiteralPath $localPackage)) {
+        New-Item -ItemType Directory -Path $localPackage -Force | Out-Null
+    }
+    Copy-Item -Path (Join-Path $sourcePackage "*") -Destination $localPackage -Recurse -Force
+    Copy-Item -LiteralPath (Join-Path $sourceRoot "pyproject.toml") -Destination $projectFile -Force
+    Write-Host "Code source synchronise. Les donnees locales et .venv sont conservees." -ForegroundColor Green
+} finally {
+    Remove-Item -LiteralPath $syncRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 $python = Join-Path $projectDir ".venv\Scripts\python.exe"
 if (-not (Test-Path -LiteralPath $python)) {
     Write-Host "Environnement .venv absent : preparation automatique..." -ForegroundColor Yellow
