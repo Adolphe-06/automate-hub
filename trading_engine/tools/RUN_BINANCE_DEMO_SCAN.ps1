@@ -2,13 +2,12 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 # The BAT launcher passes the extracted trading_engine folder.
-# No Git checkout is required; this also supports GitHub ZIP downloads.
+# No Git checkout is required; this supports GitHub ZIP downloads.
 $projectDir = $env:ADOLPHE_TRADING_ENGINE_DIR
 if ([string]::IsNullOrWhiteSpace($projectDir)) {
     $projectDir = (Get-Location).Path
 }
 $projectDir = (Resolve-Path -LiteralPath $projectDir).Path
-$python = Join-Path $projectDir ".venv\Scripts\python.exe"
 
 Write-Host ""
 Write-Host "BINANCE SPOT DEMO - SCAN AUTOMATIQUE EN LECTURE SEULE" -ForegroundColor Cyan
@@ -16,16 +15,47 @@ Write-Host "Projet detecte : $projectDir" -ForegroundColor Gray
 Write-Host "Mode ZIP compatible : aucun depot Git requis." -ForegroundColor Green
 Write-Host ""
 
-if (-not (Test-Path -LiteralPath $python)) {
-    Write-Host "Environnement Python .venv introuvable dans le dossier du projet." -ForegroundColor Red
-    Write-Host "Dossier attendu : $projectDir\.venv\Scripts\python.exe" -ForegroundColor Yellow
-    Read-Host "Entree pour fermer"
-    exit 1
+$projectFile = Join-Path $projectDir "pyproject.toml"
+if (-not (Test-Path -LiteralPath $projectFile)) {
+    throw "Le dossier selectionne ne contient pas pyproject.toml : $projectDir"
 }
-if (-not (Test-Path -LiteralPath (Join-Path $projectDir "pyproject.toml"))) {
-    Write-Host "Le dossier selectionne ne semble pas etre trading_engine." -ForegroundColor Red
-    Read-Host "Entree pour fermer"
-    exit 1
+
+$python = Join-Path $projectDir ".venv\Scripts\python.exe"
+if (-not (Test-Path -LiteralPath $python)) {
+    Write-Host "Environnement .venv absent : preparation automatique..." -ForegroundColor Yellow
+
+    $pythonLauncher = Get-Command py -ErrorAction SilentlyContinue
+    $systemPython = Get-Command python -ErrorAction SilentlyContinue
+
+    if ($pythonLauncher) {
+        & py -3.11 --version *> $null
+        if ($LASTEXITCODE -eq 0) {
+            & py -3.11 -m venv (Join-Path $projectDir ".venv")
+        } else {
+            throw "Python 3.11 est requis. Installe Python 3.11 puis relance ce fichier."
+        }
+    } elseif ($systemPython) {
+        & python --version
+        if ($LASTEXITCODE -ne 0) { throw "Python est introuvable ou ne fonctionne pas." }
+        $versionText = (& python -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')").Trim()
+        if ([version]$versionText -lt [version]"3.11") {
+            throw "Python 3.11 ou plus recent est requis. Version detectee : $versionText"
+        }
+        & python -m venv (Join-Path $projectDir ".venv")
+    } else {
+        throw "Python 3.11 ou plus recent n'est pas installe. Installe Python, puis relance ce fichier."
+    }
+
+    if ($LASTEXITCODE -ne 0) { throw "La creation de l'environnement Python a echoue." }
+    $python = Join-Path $projectDir ".venv\Scripts\python.exe"
+    if (-not (Test-Path -LiteralPath $python)) { throw "L'environnement .venv n'a pas ete cree correctement." }
+
+    Write-Host "Installation automatique des dependances du projet..." -ForegroundColor Yellow
+    & $python -m pip install --upgrade pip
+    if ($LASTEXITCODE -ne 0) { throw "La mise a jour de pip a echoue." }
+    & $python -m pip install -e .
+    if ($LASTEXITCODE -ne 0) { throw "L'installation des dependances du projet a echoue." }
+    Write-Host "Environnement Python pret." -ForegroundColor Green
 }
 
 $keySecure = Read-Host "Cle API Binance Demo (saisie masquee)" -AsSecureString
